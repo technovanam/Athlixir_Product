@@ -25,11 +25,11 @@ describe('SensorSessionsService', () => {
     const firestore = {
       collection: jest.fn((name: string) => ({
         doc: jest.fn((id?: string) => {
-          if (name === 'users') {
+          if (name === 'ml_admins') {
             return {
               get: jest.fn().mockResolvedValue({
-                exists: true,
-                data: () => ({ role: opts.role ?? 'user' }),
+                exists: opts.role === 'admin',
+                data: () => ({}),
               }),
             };
           }
@@ -144,7 +144,7 @@ describe('SensorSessionsService', () => {
     );
   });
 
-  it('only an admin can train the ML model', async () => {
+  it('only an ml_admins uid can train (users.role is ignored)', async () => {
     const { service } = build({ role: 'user' });
     await expect(service.train(OWNER)).rejects.toThrow(ForbiddenException);
   });
