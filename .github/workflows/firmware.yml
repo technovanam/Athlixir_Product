@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['firmware/**', '.github/workflows/firmware.yml']
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,3 +44,9 @@ jobs:
         with:
           name: athlixir-firmware
           path: dist/*.bin
+      - name: Publish bins to firmware-bin branch
+        run: |
+          cd dist
+          git init -q -b firmware-bin && git add *.bin
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "firmware ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" firmware-bin
