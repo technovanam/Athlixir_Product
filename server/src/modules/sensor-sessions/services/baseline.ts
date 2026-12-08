@@ -26,7 +26,7 @@ const MAX_HISTORY = 10;
 type Num = number | null | undefined;
 interface LegLike {
   emg?: { rms_mean?: Num; median_freq_hz?: Num; active_pct?: Num };
-  acc?: { peak_impact_g?: Num };
+  acc?: { peak_impact_g?: Num; consistency_score?: Num };
 }
 export interface ResultLike {
   legs?: Partial<Record<'L' | 'R', LegLike>>;

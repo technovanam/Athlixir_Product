@@ -6,6 +6,8 @@ import {
 import { SensorSessionsService } from './sensor-sessions.service';
 import { CreateSensorSessionDto } from '../dto/create-sensor-session.dto';
 import { FirebaseService } from '../../../firebase/firebase.service';
+import { SleeveCoachService } from './sleeve-coach.service';
+import { SleeveAssistantService } from './sleeve-assistant.service';
 
 /**
  * Unit tests for ownership, consent and input checks. Firestore and the
@@ -19,8 +21,10 @@ describe('SensorSessionsService', () => {
     sessionDoc?: Record<string, unknown> | null;
     consent?: boolean;
     role?: string;
+    linked?: boolean;
   }) {
     const set = jest.fn().mockResolvedValue(undefined);
+    const update = jest.fn().mockResolvedValue(undefined);
     const del = jest.fn().mockResolvedValue(undefined);
     const firestore = {
       collection: jest.fn((name: string) => ({
@@ -44,6 +48,7 @@ describe('SensorSessionsService', () => {
           return {
             id: id ?? 'new-id',
             set,
+            update,
             delete: del,
             get: jest.fn().mockResolvedValue({
               exists: !!opts.sessionDoc,
@@ -54,10 +59,16 @@ describe('SensorSessionsService', () => {
         }),
       })),
     };
-    const service = new SensorSessionsService({
-      firestore,
-    } as unknown as FirebaseService);
-    return { service, set, del };
+    const coach = {
+      isLinked: jest.fn().mockResolvedValue(!!opts.linked),
+      displayName: jest.fn().mockResolvedValue('Name'),
+    } as unknown as SleeveCoachService;
+    const service = new SensorSessionsService(
+      { firestore } as unknown as FirebaseService,
+      coach,
+      {} as unknown as SleeveAssistantService,
+    );
+    return { service, set, del, update };
   }
 
   function dto(seconds = 3): CreateSensorSessionDto {
@@ -142,6 +153,42 @@ describe('SensorSessionsService', () => {
     await expect(service.create(OWNER, body)).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('a linked coach can read the session', async () => {
+    const { service } = build({ sessionDoc: { userId: OWNER }, linked: true });
+    await expect(service.get('s1', { uid: OTHER })).resolves.toMatchObject({
+      id: 's1',
+      viewerIsOwner: false,
+    });
+  });
+
+  it('a linked coach still cannot delete', async () => {
+    const { service, del } = build({
+      sessionDoc: { userId: OWNER },
+      linked: true,
+    });
+    await expect(service.remove('s1', { uid: OTHER })).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('a coach comment is stored with role coach', async () => {
+    const { service, update } = build({
+      sessionDoc: { userId: OWNER, comments: [] },
+      linked: true,
+    });
+    const c = await service.addComment('s1', { uid: OTHER }, ' Nice work ');
+    expect(c).toMatchObject({ role: 'coach', text: 'Nice work' });
+    expect(update).toHaveBeenCalled();
+  });
+
+  it('an unlinked user cannot comment', async () => {
+    const { service } = build({ sessionDoc: { userId: OWNER } });
+    await expect(
+      service.addComment('s1', { uid: OTHER }, 'hi'),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('only an ml_admins uid can train (users.role is ignored)', async () => {

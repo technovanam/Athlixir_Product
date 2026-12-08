@@ -60,6 +60,10 @@ export default function SleevePage() {
   const [result, setResult] = useState<{ id: string; result: SleeveResult | null; status: string } | null>(null);
   const [sessions, setSessions] = useState<SessionListItem[] | null>(null);
   const [ml, setMl] = useState<MlStatus | null>(null);
+  const [rpe, setRpe] = useState<number | null>(null);
+  const [surface, setSurface] = useState('');
+  const [footwear, setFootwear] = useState('');
+  const [notes, setNotes] = useState('');
 
   const sources = useRef<Partial<Record<Leg, SleeveSource>>>({});
   const recorder = useRef(new SleeveRecorder());
@@ -156,11 +160,19 @@ export default function SleevePage() {
     setError(null);
     try {
       const fw = Object.values(legsUi).find((l) => l?.status)?.status?.firmwareVersion;
-      const body = recorder.current.buildPayload({ activity, muscle, simulated: isSimulated, firmwareVersion: fw });
+      const body = {
+        ...recorder.current.buildPayload({ activity, muscle, simulated: isSimulated, firmwareVersion: fw }),
+        ...(rpe ? { rpe } : {}),
+        ...(surface ? { surface } : {}),
+        ...(footwear.trim() ? { footwear: footwear.trim().slice(0, 40) } : {}),
+        ...(notes.trim() ? { notes: notes.trim().slice(0, 500) } : {}),
+      };
       if (Object.keys(body.legs).length === 0) throw new Error('Recording too short — record at least a few seconds.');
       const saved = unwrapApiData<{ id: string; result: SleeveResult | null; status: string }>(await api.post('/sensor-sessions', body));
       setResult(saved);
       setPhase('idle');
+      setRpe(null);
+      setNotes('');
       void loadSessions();
       setTimeout(() => document.getElementById('sleeve-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
     } catch (e: unknown) {
@@ -336,7 +348,30 @@ export default function SleevePage() {
         </div>
         <AnimatePresence>
           {(phase === 'review' || phase === 'uploading') && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex gap-2 w-full max-w-sm">
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="w-full max-w-md space-y-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93] mb-1.5">How hard did it feel? (RPE 1–10, optional)</div>
+                <div className="grid grid-cols-10 gap-1">
+                  {Array.from({ length: 10 }, (_, i) => i + 1).map((v) => (
+                    <button
+                      key={v}
+                      onClick={() => setRpe(rpe === v ? null : v)}
+                      className={`min-h-[38px] rounded-xl text-sm font-bold transition ${rpe === v ? 'bg-[#FF4F21] text-white' : 'bg-[#F2F2F7] text-[#3A3A3C]'}`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select value={surface} onChange={(e) => setSurface(e.target.value)} className="min-h-[44px] rounded-2xl bg-[#F2F2F7] px-3 text-sm border-0">
+                  <option value="">Surface (optional)</option>
+                  {['synthetic track', 'grass', 'road', 'treadmill', 'indoor court', 'sand', 'other'].map((x) => <option key={x} value={x}>{x}</option>)}
+                </select>
+                <input value={footwear} onChange={(e) => setFootwear(e.target.value)} maxLength={40} placeholder="Footwear (optional)" className="min-h-[44px] rounded-2xl bg-[#F2F2F7] px-3 text-sm border-0" />
+              </div>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} placeholder="Notes, e.g. 6 × 60 m sprints (optional)" className="w-full rounded-2xl bg-[#F2F2F7] px-3 py-2 text-sm border-0 resize-none" />
+            <div className="flex gap-2 w-full">
               <button onClick={() => setPhase('idle')} disabled={phase === 'uploading'} className="flex-1 min-h-[50px] rounded-full bg-[#F2F2F7] font-semibold flex items-center justify-center gap-2 disabled:opacity-50">
                 <Trash2 size={16} /> Discard
               </button>
@@ -344,6 +379,7 @@ export default function SleevePage() {
                 {phase === 'uploading' ? <Loader2 size={18} className="animate-spin" /> : <UploadCloud size={18} />}
                 {phase === 'uploading' ? 'Analysing…' : 'Save & analyse'}
               </motion.button>
+            </div>
             </motion.div>
           )}
         </AnimatePresence>

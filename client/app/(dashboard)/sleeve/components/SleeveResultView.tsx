@@ -6,7 +6,7 @@ import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import {
-  AlertTriangle, Info, FlaskConical, Brain, TrendingUp, TrendingDown, Minus, ChevronDown,
+  AlertTriangle, Info, FlaskConical, Brain, TrendingUp, TrendingDown, Minus, ChevronDown, Lightbulb,
 } from 'lucide-react';
 
 export interface LegResult {
@@ -28,6 +28,10 @@ export interface SleeveResult {
   alerts?: { level: 'info' | 'notice' | 'warning'; code: string; message: string }[];
   quality?: { overall: number | null; notes: string[] };
   baseline?: { sessionsCompared: number; minNeeded: number; items: BaselineItem[] } | null;
+  insights?: {
+    anomaly: { flagged: boolean; reason: string | null };
+    recommendations: { level: 'info' | 'notice' | 'warning'; title: string; evidence: string; action: string }[];
+  } | null;
   ml?: {
     predicted_activity: string; probability: number; probs: Record<string, number>;
     cv_session_accuracy: number | null; trained_on_sessions: number | null; matches_label: boolean;
@@ -48,13 +52,29 @@ const ROWS: { label: string; group: 'emg' | 'acc'; key: string; unit?: string; s
   { label: 'Median frequency', group: 'emg', key: 'median_freq_hz', unit: 'Hz' },
   { label: 'Frequency trend', group: 'emg', key: 'mdf_slope_hz_per_min', unit: 'Hz/min' },
   { label: 'Fatigue trend', group: 'emg', key: 'fatigue_trend' },
+  { label: 'Mean frequency', group: 'emg', key: 'mean_freq_hz', unit: 'Hz' },
+  { label: 'MAV', group: 'emg', key: 'mav', unit: 'a.u.' },
+  { label: 'iEMG', group: 'emg', key: 'iemg', unit: 'a.u.·s' },
+  { label: 'Variance', group: 'emg', key: 'variance' },
+  { label: 'Zero crossings', group: 'emg', key: 'zc_per_s', unit: '/s' },
+  { label: 'Waveform length', group: 'emg', key: 'wl_per_s', unit: '/s' },
+  { label: 'Slope sign changes', group: 'emg', key: 'ssc_per_s', unit: '/s' },
+  { label: 'Gap between bursts', group: 'emg', key: 'inter_burst_ms', unit: 'ms' },
+  { label: 'Activity start→end change', group: 'emg', key: 'activity_change_pct', unit: '%' },
   { label: 'Steps (this leg)', group: 'acc', key: 'steps', sym: 'steps' },
+  { label: 'Stride time', group: 'acc', key: 'stride_time_ms', unit: 'ms', sym: 'stride_time_ms' },
+  { label: 'Stride variation', group: 'acc', key: 'stride_cv_pct', unit: '%' },
+  { label: 'Consistency score', group: 'acc', key: 'consistency_score', unit: '/100' },
+  { label: 'Impact variation', group: 'acc', key: 'impact_cv_pct', unit: '%' },
+  { label: 'Peak acceleration', group: 'acc', key: 'peak_accel_g', unit: 'g' },
+  { label: 'Movement frequency', group: 'acc', key: 'movement_freq_hz', unit: 'Hz' },
+  { label: 'Moving time', group: 'acc', key: 'active_time_s', unit: 's' },
   { label: 'Leg cadence', group: 'acc', key: 'cadence_spm', unit: 'spm' },
   { label: 'Peak impact', group: 'acc', key: 'peak_impact_g', unit: 'g', sym: 'peak_impact_g' },
   { label: 'Mean impact', group: 'acc', key: 'mean_impact_g', unit: 'g', sym: 'mean_impact_g' },
 ];
 
-const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v));
+const fmt = (v: unknown) => (v === null || v === undefined || v === '' || typeof v === 'object' ? '—' : String(v));
 
 export function SimulatedBadge() {
   return (
@@ -97,6 +117,9 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
     }));
   })();
 
+  // Alerts already explained (with evidence) in "What to look at" are not repeated.
+  const covered = result.insights ? /^(LR_DIFF_RMS_MEAN|EMG_MDF_DROP|CONSISTENCY_DROP)/ : null;
+  const visibleAlerts = (result.alerts || []).filter((a) => !covered || !covered.test(a.code));
   const quality = result.quality?.overall != null ? Math.round(result.quality.overall * 100) : null;
 
   return (
@@ -105,14 +128,14 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Stat i={0} label="Cadence" value={result.combined?.cadence_spm} unit="spm" />
         <Stat i={1} label="L/R muscle diff" value={result.symmetry?.rms_mean?.si_pct} unit="%" decimals={1} />
-        <Stat i={2} label="L/R impact diff" value={result.symmetry?.peak_impact_g?.si_pct} unit="%" decimals={1} />
+        <Stat i={2} label="Consistency" value={avgLegs(result, 'acc', 'consistency_score')} unit="/100" />
         <Stat i={3} label="Signal quality" value={quality} unit="%" />
       </div>
 
       {/* Alerts */}
-      {(result.alerts?.length ?? 0) > 0 && (
+      {visibleAlerts.length > 0 && (
         <div className="space-y-2">
-          {result.alerts!.map((a, i) => (
+          {visibleAlerts.map((a, i) => (
             <motion.div
               key={a.code + a.message}
               {...fade(i + 4)}
@@ -163,6 +186,25 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
               );
             })}
           </div>
+        </motion.div>
+      )}
+
+      {/* Recommendations with evidence */}
+      {(result.insights?.anomaly.flagged || (result.insights?.recommendations.length ?? 0) > 0) && (
+        <motion.div {...fade(6)} className={`${CARD} p-5 space-y-3`}>
+          <h3 className="font-bold flex items-center gap-2"><Lightbulb size={16} className="text-[#FF4F21]" /> What to look at</h3>
+          {result.insights?.anomaly.flagged && (
+            <div className="rounded-2xl bg-orange-50 text-orange-900 px-4 py-3 text-sm">
+              <b>Unusual session.</b> {result.insights.anomaly.reason}
+            </div>
+          )}
+          {result.insights?.recommendations.map((r) => (
+            <div key={r.title} className="border-l-4 pl-3" style={{ borderColor: r.level === 'warning' ? '#DC2626' : r.level === 'notice' ? '#FF4F21' : '#D1D1D6' }}>
+              <div className="text-sm font-semibold">{r.title}</div>
+              <div className="text-xs text-[#3A3A3C]">{r.evidence}</div>
+              <div className="text-xs text-[#8E8E93]">→ {r.action}</div>
+            </div>
+          ))}
         </motion.div>
       )}
 
@@ -307,6 +349,13 @@ export const GRADIENTS = (
       </linearGradient>
     </defs>
 );
+
+export function avgLegs(r: SleeveResult, g: 'emg' | 'acc', k: string): number | null {
+  const v = (['L', 'R'] as const)
+    .map((l) => r.legs?.[l]?.[g]?.[k])
+    .filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
+}
 
 function Stat({ i, label, value, unit, decimals = 0 }: { i: number; label: string; value: number | null | undefined; unit?: string; decimals?: number }) {
   const has = typeof value === 'number' && Number.isFinite(value);
