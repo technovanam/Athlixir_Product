@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from app.api.analyze import router as analyze_router
+from app.api.sleeve import router as sleeve_router
 from app.api.security import check_internal_secret
 
 PRODUCTION_BACKEND_URL = "https://backend-n0z5.onrender.com"
@@ -85,6 +86,7 @@ def get_overlay(name: str):
 
 # Register endpoints
 app.include_router(analyze_router, prefix="/api")
+app.include_router(sleeve_router, prefix="/api")
 
 @app.get("/health")
 def health_check():

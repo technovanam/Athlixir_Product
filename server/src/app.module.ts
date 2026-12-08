@@ -10,6 +10,7 @@ import { UsersModule } from './users/users.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { AnalysisModule } from './modules/analysis/analysis.module';
 import { AiInsightsModule } from './modules/ai-insights/ai-insights.module';
+import { SensorSessionsModule } from './modules/sensor-sessions/sensor-sessions.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { AiInsightsModule } from './modules/ai-insights/ai-insights.module';
     OnboardingModule,
     AnalysisModule,
     AiInsightsModule,
+    SensorSessionsModule,
   ],
   controllers: [AppController],
   providers: [

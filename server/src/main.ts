@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { WinstonModule } from 'nest-winston';
 import { winstonConfig } from './core/logger/winston.config';
@@ -11,9 +12,12 @@ import { AllExceptionsFilter } from './core/filters/all-exceptions.filter';
 import { corsOptions } from './core/config/cors.config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: WinstonModule.createLogger(winstonConfig),
   });
+
+  // Sleeve sessions upload raw EMG/accel samples (max 120 s, ~2-3 MB JSON).
+  app.useBodyParser('json', { limit: '8mb' });
 
   // Cookie Parser
   app.use(cookieParser());

@@ -36,7 +36,7 @@ export const TRAINING_NAV: NavItem[] = [
 
 /** Future-hardware "Lab" group — not built yet, shown disabled (Step 11, 13). */
 export const LAB_NAV: NavItem[] = [
-  { name: 'Live Session', href: '/live-session', icon: Radio, disabled: true },
+  { name: 'Sleeve', href: '/sleeve', icon: Radio },
   { name: 'Sensor Lab', href: '/sensor-lab', icon: Cpu, disabled: true },
 ];
 
@@ -60,4 +60,5 @@ export const PAGE_TITLES: Record<string, string> = {
   '/notifications': 'Notifications',
   '/settings': 'Settings',
   '/identity': 'Profile',
+  '/sleeve': 'Sleeve',
 };
