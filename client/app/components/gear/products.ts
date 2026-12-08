@@ -7,23 +7,23 @@ export const PRODUCTS: { id: ProductId; name: string; tagline: string; descripti
   {
     id: 'sleeve',
     name: 'Smart Leg Sleeve',
-    tagline: 'Calf & shin',
+    tagline: 'One per leg',
     description:
-      'Stretch-knit sleeve with an EMG electrode layer, motion and temperature sensing, and flexible wiring that runs inside the fabric to the pod dock.',
+      'Worn on each leg. One muscle (EMG) sensor on the chosen muscle and a high-g accelerometer for steps and impact. Left and right sleeves are recorded together.',
   },
   {
     id: 'pod',
     name: 'Telemetry Pod',
-    tagline: 'MCU + Bluetooth',
+    tagline: 'XIAO ESP32-S3 · Bluetooth',
     description:
-      'Compact pod with a rechargeable Li-Po battery, main board with microcontroller and Bluetooth, and an antenna, sealed in a two-part enclosure.',
+      'Small 3D-printed pod with a 300 mAh battery, a XIAO ESP32-S3 board and an on/off switch. It streams the sleeve data to your phone over Bluetooth.',
   },
   {
     id: 'insole',
     name: 'Smart Insole',
-    tagline: 'Foot pressure',
+    tagline: 'In development',
     description:
-      'Six-layer insole: breathable top fabric, cushioning, a multi-zone pressure sensor array, flexible interconnect, a support layer and a durable base.',
+      'Planned design (not available yet): six-layer insole with breathable top fabric, cushioning, a multi-zone pressure sensor array, flexible interconnect, a support layer and a durable base.',
   },
 ];
 

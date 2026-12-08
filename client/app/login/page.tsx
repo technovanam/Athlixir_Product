@@ -74,7 +74,7 @@ export default function LoginPage() {
           <div className="space-y-6 max-w-lg my-auto">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FFF5F2] border border-[#FF4F21]/20 text-xs font-bold text-[#FF4F21] uppercase tracking-wider shadow-2xs">
               <Sparkles size={14} className="text-[#FF4F21]" />
-              <span>AI Sprint Biomechanics Platform</span>
+              <span>Athlixir Sleeve</span>
             </div>
 
             <h1 className="text-4xl xl:text-5xl font-black text-[#1C1C1E] leading-[1.1] tracking-tight">
@@ -82,7 +82,7 @@ export default function LoginPage() {
             </h1>
 
             <p className="text-[#636366] text-sm xl:text-base leading-relaxed font-normal">
-              Transform standard 60 FPS smartphone video into lab-grade 33-joint kinematic telemetry, ground contact times, and sprint injury prevention diagnostics.
+              Record muscle activity and impact on both legs, and see your balance, fatigue signs and consistency in seconds.
             </p>
 
             {/* Feature Badges Strip */}
@@ -91,13 +91,13 @@ export default function LoginPage() {
                 <div className="p-1.5 rounded-lg bg-[#FF4F21]/10 text-[#FF4F21]">
                   <Activity size={16} />
                 </div>
-                <span>33-Joint 3D Tracking</span>
+                <span>Muscle + impact</span>
               </div>
               <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-[#F9F9FB] border border-black/[0.06] text-xs font-semibold text-[#1C1C1E] shadow-2xs">
                 <div className="p-1.5 rounded-lg bg-[#FF4F21]/10 text-[#FF4F21]">
                   <Zap size={16} />
                 </div>
-                <span>Millisecond GCT</span>
+                <span>Left vs right</span>
               </div>
             </div>
           </div>
@@ -131,7 +131,7 @@ export default function LoginPage() {
                 Welcome Back
               </h2>
               <p className="text-xs sm:text-sm text-[#636366] mt-1.5">
-                Sign in to continue your sprint analytics.
+                Sign in to continue your training.
               </p>
             </div>
 

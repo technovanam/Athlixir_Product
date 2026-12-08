@@ -5,17 +5,14 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
   LayoutDashboard,
-  Sparkles,
   TrendingUp,
   Bot,
-  Activity,
-  ShieldCheck,
-  BarChart3,
-  FileText,
   Bell,
   Settings,
   LogOut,
   Radio,
+  Users,
+  User,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -27,60 +24,19 @@ interface SidebarItem {
   isActive?: (pathname: string, tab: string | null) => boolean;
 }
 
+const isSleeveRecord = (p: string) =>
+  p === '/sleeve' || /^\/sleeve\/(?!progress|assistant|coach)[^/]+/.test(p);
+
 const PRIMARY_SECTION: SidebarItem[] = [
-  {
-    name: 'Dashboard',
-    href: '/dashboard',
-    icon: LayoutDashboard,
-    isActive: (p, t) => p === '/dashboard' && t !== 'biomechanics',
-  },
-  {
-    name: 'Kinematic Studio',
-    href: '/dashboard?tab=biomechanics',
-    icon: Sparkles,
-    badge: 'AI',
-    isActive: (p, t) => p === '/dashboard' && t === 'biomechanics',
-  },
-  {
-    name: 'Progress & Evolution',
-    href: '/evolution',
-    icon: TrendingUp,
-  },
-  {
-    name: 'AI Sprint Coach',
-    href: '/copilot',
-    icon: Bot,
-  },
+  { name: 'Home', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Record session', href: '/sleeve', icon: Radio, isActive: (p) => isSleeveRecord(p) },
+  { name: 'Progress', href: '/sleeve/progress', icon: TrendingUp, isActive: (p) => p.startsWith('/sleeve/progress') },
 ];
 
 const ANALYTICS_SECTION: SidebarItem[] = [
-  {
-    name: 'Sleeve',
-    href: '/sleeve',
-    icon: Radio,
-    badge: 'NEW',
-    isActive: (p) => p.startsWith('/sleeve'),
-  },
-  {
-    name: 'Biomechanics Lab',
-    href: '/biomechanics',
-    icon: Activity,
-  },
-  {
-    name: 'Injury Risk Guard',
-    href: '/injury-risk',
-    icon: ShieldCheck,
-  },
-  {
-    name: 'Norm Benchmarks',
-    href: '/recommendations',
-    icon: BarChart3,
-  },
-  {
-    name: 'Sprint Reports',
-    href: '/reports',
-    icon: FileText,
-  },
+  { name: 'Ask AI', href: '/sleeve/assistant', icon: Bot, isActive: (p) => p.startsWith('/sleeve/assistant') },
+  { name: 'Coach', href: '/sleeve/coach', icon: Users, isActive: (p) => p.startsWith('/sleeve/coach') },
+  { name: 'Profile', href: '/identity', icon: User },
 ];
 
 const SYSTEM_SECTION: SidebarItem[] = [
@@ -182,7 +138,7 @@ export default function DesktopSidebar({
         {/* Section: Platform */}
         <div className="space-y-0.5">
           <div className="px-3 pb-1 text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
-            Platform
+            Sleeve
           </div>
           {PRIMARY_SECTION.map(renderNavRow)}
         </div>
@@ -190,7 +146,7 @@ export default function DesktopSidebar({
         {/* Section: Sprint Science */}
         <div className="space-y-0.5">
           <div className="px-3 pb-1 text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">
-            Sprint Science
+            Insights
           </div>
           {ANALYTICS_SECTION.map(renderNavRow)}
         </div>

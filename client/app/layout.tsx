@@ -7,8 +7,8 @@ import CommandPalette from "./components/CommandPalette";
 import { DateFilterProvider } from "./context/DateFilterContext";
 
 export const metadata: Metadata = {
-  title: "Athlixir | Kinetic Biomechanics Suite",
-  description: "Computer vision sprint telemetry and athletic performance suite.",
+  title: "Athlixir | Muscle & Movement Sleeve",
+  description: "Athlixir sleeve: muscle activity, impact, left vs right balance and fatigue signs for athletes.",
 };
 
 export const viewport: Viewport = {

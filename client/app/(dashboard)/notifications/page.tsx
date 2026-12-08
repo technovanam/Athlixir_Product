@@ -1,211 +1,79 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
-import {
-  Bell, Activity, ShieldAlert, CheckCircle, Clock, ArrowLeft,
-} from 'lucide-react';
-import { useDateFilter } from '../../context/DateFilterContext';
+import { Bell, AlertTriangle, CheckCircle2, XCircle, ChevronRight, Loader2 } from 'lucide-react';
 import { api } from '../../context/AuthContext';
-import DataFetchError, { classifyFetchError, FetchErrorPresentation } from '../components/DataFetchError';
+import { unwrapApiData } from '../../utils/api';
+import { CARD } from '../sleeve/components/SleeveResultView';
+
+type Row = {
+  id: string; activity: string; startedAt: string; simulated: boolean; status: string;
+  summary: { alertCount: number; anomaly?: boolean; quality: number | null } | null;
+};
+
+type Note = { id: string; href: string; kind: 'warn' | 'ok' | 'fail'; title: string; text: string; date: string };
+
+function toNotes(rows: Row[]): Note[] {
+  return rows.slice(0, 30).map((r) => {
+    const date = r.startedAt;
+    const what = `${r.activity}${r.simulated ? ' (demo)' : ''}`;
+    if (r.status !== 'COMPLETED') {
+      return { id: r.id, href: `/sleeve/${r.id}`, kind: 'fail', title: 'Analysis failed', text: `Your ${what} session was saved but could not be analysed.`, date };
+    }
+    if (r.summary?.anomaly) {
+      return { id: r.id, href: `/sleeve/${r.id}`, kind: 'warn', title: 'Unusual session', text: `Your ${what} session was different from your usual. Take a look.`, date };
+    }
+    if ((r.summary?.quality ?? 1) < 0.5) {
+      return { id: r.id, href: `/sleeve/${r.id}`, kind: 'warn', title: 'Check the sensor', text: `Signal quality was low in your ${what} session.`, date };
+    }
+    if ((r.summary?.alertCount ?? 0) > 0) {
+      return { id: r.id, href: `/sleeve/${r.id}`, kind: 'warn', title: `${r.summary!.alertCount} note${r.summary!.alertCount > 1 ? 's' : ''} to review`, text: `From your ${what} session.`, date };
+    }
+    return { id: r.id, href: `/sleeve/${r.id}`, kind: 'ok', title: 'Session analysed', text: `Your ${what} results are ready.`, date };
+  });
+}
+
+const ICON = { warn: AlertTriangle, ok: CheckCircle2, fail: XCircle };
+const COLOR = { warn: 'bg-orange-50 text-orange-600', ok: 'bg-emerald-50 text-emerald-600', fail: 'bg-red-50 text-red-600' };
 
 export default function NotificationsPage() {
-  const router = useRouter();
-  const { dateRange } = useDateFilter();
-  const [loading, setLoading] = useState(true);
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [fetchError, setFetchError] = useState<FetchErrorPresentation | null>(null);
-
-  const loadNotifications = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/analysis/list');
-      setFetchError(null);
-        const list = res.data?.data ?? res.data ?? [];
-
-        const compiled: any[] = [];
-
-        if (Array.isArray(list)) {
-          list.forEach((analysis: any) => {
-            const id = analysis.analysisId || analysis.id || '';
-            const shortId = id.slice(0, 8);
-            const timeStr = new Date(analysis.createdAt || analysis.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-            if (analysis.status === 'COMPLETED') {
-              compiled.push({
-                id: `${id}_completed`,
-                time: timeStr,
-                timestamp: new Date(analysis.createdAt || analysis.updatedAt).getTime(),
-                type: 'success',
-                badge: 'Analysis Complete',
-                title: `Sprint Telemetry Ready #${shortId}`,
-                description: `Your sprint kinematic report is finalized. Cadence: ${analysis.metrics?.cadence || '—'} SPM, GCT: ${analysis.metrics?.gct || '—'} ms, Stride: ${analysis.metrics?.strideLength || '—'} m.`,
-              });
-
-              const symmetry = analysis.metrics?.symmetry;
-              const asymmetry = analysis.metrics?.asymmetryIndex || (symmetry ? (100 - symmetry) : null);
-              if (asymmetry && asymmetry > 8) {
-                compiled.push({
-                  id: `${id}_asymmetry`,
-                  time: timeStr,
-                  timestamp: new Date(analysis.createdAt || analysis.updatedAt).getTime() - 1000,
-                  type: 'warning',
-                  badge: 'Gait Asymmetry',
-                  title: `Asymmetry Calibration Alert #${shortId}`,
-                  description: `Vision AI detected a ${asymmetry.toFixed(1)}% asymmetry index. Review recommendations to optimize force transfer.`,
-                });
-              }
-
-              if (analysis.metricFlags && analysis.metricFlags.length > 0) {
-                compiled.push({
-                  id: `${id}_flags`,
-                  time: timeStr,
-                  timestamp: new Date(analysis.createdAt || analysis.updatedAt).getTime() - 2000,
-                  type: 'danger',
-                  badge: 'Kinematic Alert',
-                  title: `Technique Flags Identified #${shortId}`,
-                  description: `Flags raised: ${analysis.metricFlags.join(', ')}. Check the intelligence hub for corrective cues.`,
-                });
-              }
-            } else if (analysis.status === 'FAILED') {
-              compiled.push({
-                id: `${id}_failed`,
-                time: timeStr,
-                timestamp: new Date(analysis.createdAt || analysis.updatedAt).getTime(),
-                type: 'danger',
-                badge: 'Failed Upload',
-                title: `Processing Error #${shortId}`,
-                description: analysis.errorMessage || 'Video resolution was insufficient for automated keypoint extraction.',
-              });
-            } else {
-              compiled.push({
-                id: `${id}_progress`,
-                time: timeStr,
-                timestamp: new Date(analysis.createdAt || analysis.updatedAt).getTime(),
-                type: 'info',
-                badge: 'AI Processing',
-                title: `Computing Biomechanics #${shortId}`,
-                description: `Neural model running frame-by-frame pose estimation (${analysis.progress ?? 0}% completed).`,
-              });
-            }
-          });
-        }
-
-        compiled.sort((a, b) => b.timestamp - a.timestamp);
-        setNotifications(compiled);
-    } catch (err) {
-      console.error('Failed to compile notifications', err);
-      setFetchError(classifyFetchError(err));
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [notes, setNotes] = useState<Note[] | null>(null);
 
   useEffect(() => {
-    loadNotifications();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    api.get('/sensor-sessions')
+      .then((r) => setNotes(toNotes(unwrapApiData<Row[]>(r) || [])))
+      .catch(() => setNotes([]));
   }, []);
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.05 },
-    },
-  };
-  const itemVariants = {
-    hidden: { opacity: 0, y: 10 },
-    show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 300, damping: 24 } },
-  };
-
-  const STYLE_MAP: Record<string, { icon: React.ReactNode; badge: string; iconBg: string }> = {
-    success: { icon: <CheckCircle size={18} className="text-emerald-600" />, badge: 'text-emerald-700 bg-emerald-50 border border-emerald-200/60', iconBg: 'bg-emerald-50' },
-    warning: { icon: <ShieldAlert size={18} className="text-amber-600" />, badge: 'text-amber-700 bg-amber-50 border border-amber-200/60', iconBg: 'bg-amber-50' },
-    danger: { icon: <ShieldAlert size={18} className="text-[#FF4F21]" />, badge: 'text-[#FF4F21] bg-[#FFF2EE] border border-[#FFE0D6]', iconBg: 'bg-[#FFF2EE]' },
-    info: { icon: <Activity size={18} className="text-blue-600" />, badge: 'text-blue-700 bg-blue-50 border border-blue-200/60', iconBg: 'bg-blue-50' },
-  };
-
-  const currentDate = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-  }).toUpperCase();
-
   return (
-    <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 pb-24 space-y-7 animate-fadeIn font-poppins relative z-10 text-[#1C1C1E]">
-      
-      {/* 1. TOP HEADER & ACTION BAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <span className="text-[11px] font-bold tracking-wider text-[#8E8E93] uppercase block">
-            {currentDate} · SYSTEM & TELEMETRY ALERTS
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#1C1C1E] tracking-tight mt-0.5 flex items-center gap-2">
-            Notifications <Bell size={24} className="text-[#FF4F21]" />
-          </h1>
+    <div className="w-full max-w-[760px] mx-auto px-4 sm:px-6 pt-5 pb-28 space-y-3 text-[#1C1C1E]">
+      <h1 className="text-2xl font-extrabold hidden md:block">Notifications</h1>
+      {notes === null ? (
+        <Loader2 className="animate-spin text-[#8E8E93]" />
+      ) : notes.length === 0 ? (
+        <div className={`${CARD} p-8 text-center text-sm text-[#8E8E93]`}>
+          <Bell className="mx-auto mb-2 text-[#FF4F21]" /> No notifications yet. They appear after you record sessions.
         </div>
-      </div>
-
-      <div>
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <Activity className="h-7 w-7 animate-spin text-[#FF4F21]" />
-          </div>
-        ) : fetchError ? (
-          <DataFetchError error={fetchError} onRetry={loadNotifications} />
-        ) : notifications.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-[28px] border border-black/[0.06] shadow-xs p-8">
-            <div className="h-14 w-14 rounded-2xl bg-[#FFF5F2] flex items-center justify-center mx-auto mb-3 text-[#FF4F21]">
-              <Bell size={28} />
-            </div>
-            <p className="font-black text-base text-[#1C1C1E]">
-              No alerts yet
-            </p>
-            <p className="text-xs text-[#8E8E93] font-medium mt-1">
-              Upload sprint footage on the dashboard to generate kinematics diagnostics and performance cues.
-            </p>
-          </div>
-        ) : (
-          <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            animate="show"
-            className="space-y-3.5"
-          >
-            {notifications.map((notif) => {
-              const style = STYLE_MAP[notif.type] || STYLE_MAP.info;
-              return (
-                <motion.div
-                  key={notif.id}
-                  variants={itemVariants}
-                  className="flex gap-4 p-5 sm:p-6 bg-white rounded-[28px] border border-black/[0.06] shadow-xs hover:border-[#FF4F21]/30 transition"
-                >
-                  <div className={`h-11 w-11 rounded-2xl ${style.iconBg} flex items-center justify-center shrink-0`}>
-                    {style.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                      <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${style.badge}`}>
-                        {notif.badge}
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#8E8E93] flex items-center gap-1">
-                        <Clock size={12} /> {notif.time}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-black text-[#1C1C1E]">
-                      {notif.title}
-                    </h3>
-                    <p className="text-xs text-[#636366] font-medium mt-1 leading-relaxed">
-                      {notif.description}
-                    </p>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        )}
-      </div>
+      ) : (
+        notes.map((n, i) => {
+          const Icon = ICON[n.kind];
+          return (
+            <motion.div key={n.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.03 }}>
+              <Link href={n.href} className={`${CARD} flex items-center gap-3 px-4 py-3`}>
+                <div className={`h-10 w-10 shrink-0 rounded-2xl flex items-center justify-center ${COLOR[n.kind]}`}><Icon size={18} /></div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-sm">{n.title}</div>
+                  <div className="text-xs text-[#8E8E93] truncate capitalize-first">{n.text}</div>
+                  <div className="text-[11px] text-[#AEAEB2]">{new Date(n.date).toLocaleString()}</div>
+                </div>
+                <ChevronRight size={16} className="text-[#C7C7CC]" />
+              </Link>
+            </motion.div>
+          );
+        })
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Command } from 'cmdk';
-import { Search, Activity, Target, Shield, Zap, TrendingUp, ShieldAlert, MessageSquare } from 'lucide-react';
+import { Home, Bell, MessageSquare, Radio, Search, Settings, Shield, TrendingUp, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 
@@ -63,40 +63,36 @@ export default function CommandPalette() {
 
                 <Command.Group heading="Navigation" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 py-2">
                   <Command.Item onSelect={() => handleSelect('/dashboard')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
-                    <Activity className="h-4 w-4 text-[#FF4F21]" />
-                    Dashboard
+                    <Home className="h-4 w-4 text-[#FF4F21]" />
+                    Home
                   </Command.Item>
-                  <Command.Item onSelect={() => handleSelect('/evolution')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
-                    <TrendingUp className="h-4 w-4 text-emerald-600" />
-                    Athlete Evolution
+                  <Command.Item onSelect={() => handleSelect('/sleeve')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
+                    <Radio className="h-4 w-4 text-[#FF4F21]" />
+                    Record session
+                  </Command.Item>
+                  <Command.Item onSelect={() => handleSelect('/sleeve/progress')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
+                    <TrendingUp className="h-4 w-4 text-[#FF4F21]" />
+                    Progress
+                  </Command.Item>
+                  <Command.Item onSelect={() => handleSelect('/sleeve/assistant')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
+                    <MessageSquare className="h-4 w-4 text-[#FF4F21]" />
+                    Ask AI
+                  </Command.Item>
+                  <Command.Item onSelect={() => handleSelect('/sleeve/coach')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
+                    <Users className="h-4 w-4 text-[#FF4F21]" />
+                    Coach
                   </Command.Item>
                   <Command.Item onSelect={() => handleSelect('/identity')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
-                    <Shield className="h-4 w-4 text-blue-600" />
-                    Identity Profile
+                    <Shield className="h-4 w-4 text-[#FF4F21]" />
+                    Profile
                   </Command.Item>
-                  <Command.Item onSelect={() => handleSelect('/recommendations')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
-                    <Zap className="h-4 w-4 text-amber-500" />
-                    AI Coach & Recommendations
+                  <Command.Item onSelect={() => handleSelect('/notifications')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
+                    <Bell className="h-4 w-4 text-[#FF4F21]" />
+                    Notifications
                   </Command.Item>
-                  <Command.Item onSelect={() => handleSelect('/injury-risk')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
-                    <ShieldAlert className="h-4 w-4 text-amber-500" />
-                    Injury Intelligence
-                  </Command.Item>
-                  <Command.Item onSelect={() => handleSelect('/copilot')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
-                    <MessageSquare className="h-4 w-4 text-purple-600" />
-                    AI Copilot
-                  </Command.Item>
-                </Command.Group>
-
-                <Command.Group heading="Recent Analyses" className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pt-3 pb-1">
-                  <Command.Item onSelect={() => handleSelect('/history')} className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
-                    <div className="flex items-center gap-3">
-                      <Target className="h-4 w-4 text-slate-400" />
-                      <div>
-                        <p className="text-sm font-semibold text-slate-800">Session History</p>
-                        <p className="text-[11px] text-slate-400">Access all historical biomechanics runs</p>
-                      </div>
-                    </div>
+                  <Command.Item onSelect={() => handleSelect('/settings')} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100 cursor-pointer transition">
+                    <Settings className="h-4 w-4 text-[#FF4F21]" />
+                    Settings
                   </Command.Item>
                 </Command.Group>
               </Command.List>

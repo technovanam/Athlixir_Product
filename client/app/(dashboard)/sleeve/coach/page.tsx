@@ -110,9 +110,9 @@ export default function SleeveCoachPage() {
             onChange={(e) => { setLinkCode(e.target.value.toUpperCase()); setMsg(null); }}
             maxLength={6}
             placeholder="ATHLETE CODE"
-            className="flex-1 min-h-[46px] rounded-2xl bg-[#F2F2F7] px-4 text-lg font-bold tracking-[0.25em] uppercase border-0"
+            className="flex-1 min-w-0 min-h-[46px] rounded-2xl bg-[#F2F2F7] px-4 text-lg font-bold tracking-[0.2em] uppercase border-0"
           />
-          <button onClick={link} disabled={busy === 'link'} className="min-h-[46px] px-5 rounded-full bg-[#1C1C1E] text-white text-sm font-bold disabled:opacity-60">
+          <button onClick={link} disabled={busy === 'link'} className="shrink-0 min-h-[46px] px-5 rounded-full bg-[#1C1C1E] text-white text-sm font-bold disabled:opacity-60">
             {busy === 'link' ? <Loader2 size={16} className="animate-spin" /> : 'Add'}
           </button>
         </div>

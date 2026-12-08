@@ -73,7 +73,7 @@ export default function BodyMetricsStep() {
             marginTop: '4px',
           }}
         >
-          Used for stride normalization and joint kinematic angles.
+          Used for your profile and to compare your sessions fairly.
         </p>
       </div>
 

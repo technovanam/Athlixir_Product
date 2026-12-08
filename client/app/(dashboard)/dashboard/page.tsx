@@ -1,473 +1,170 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useAuth, api } from '../../context/AuthContext';
-import BiomechanicsPanel from './BiomechanicsPanel';
-import DataFetchError, { classifyFetchError, FetchErrorPresentation } from '../components/DataFetchError';
+import dynamic from 'next/dynamic';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import {
-  Zap,
-  Target,
-  UploadCloud,
-  Footprints,
-  Flame,
-  Timer,
-  Activity,
-  CheckCircle2,
-  ShieldCheck,
-  TrendingUp,
-  ArrowRight,
-  Sparkles,
-  FileText,
+  Radio, TrendingUp, MessageCircle, Users, ChevronRight, Activity, AlertTriangle, Brain,
 } from 'lucide-react';
+import { api, useAuth } from '../../context/AuthContext';
+import { unwrapApiData } from '../../utils/api';
+import { CARD } from '../sleeve/components/SleeveResultView';
+import type { TrendPoint } from '../sleeve/components/ProgressCharts';
 
-function ActivityRings({
-  cadence,
-  gct,
-  symmetry,
-}: {
-  cadence: number | null;
-  gct: number | null;
-  symmetry: number | null;
-}) {
-  const hasData = cadence !== null && gct !== null && symmetry !== null;
+const GearModel = dynamic(() => import('../../components/gear/GearModel'), { ssr: false });
 
-  const cadencePct = hasData ? Math.min(100, Math.round((cadence / 180) * 100)) : 0;
-  const symmetryPct = hasData ? Math.min(100, Math.round(symmetry)) : 0;
-  const gctPct = hasData ? Math.min(100, Math.max(20, Math.round(100 - Math.max(0, gct - 160)))) : 0;
+type MlStatus = { realSessions: number; minSessions: number; model: { cvSessionAccuracy: number | null } | null };
 
-  const radiusOuter = 38;
-  const radiusMid = 28;
-  const radiusInner = 18;
+const fade = (i: number) => ({
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  transition: { delay: 0.05 * i, duration: 0.4, ease: 'easeOut' as const },
+});
 
-  const circOuter = 2 * Math.PI * radiusOuter;
-  const circMid = 2 * Math.PI * radiusMid;
-  const circInner = 2 * Math.PI * radiusInner;
-
-  const offsetOuter = circOuter - (cadencePct / 100) * circOuter;
-  const offsetMid = circMid - (symmetryPct / 100) * circMid;
-  const offsetInner = circInner - (gctPct / 100) * circInner;
-
-  return (
-    <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
-      <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-        {/* Track Backgrounds */}
-        <circle cx="50" cy="50" r={radiusOuter} stroke="#FF4F21" strokeOpacity="0.12" strokeWidth="6" fill="none" />
-        <circle cx="50" cy="50" r={radiusMid} stroke="#34C759" strokeOpacity="0.12" strokeWidth="6" fill="none" />
-        <circle cx="50" cy="50" r={radiusInner} stroke="#FF9500" strokeOpacity="0.12" strokeWidth="6" fill="none" />
-
-        {/* Dynamic Progress Arcs */}
-        <circle
-          cx="50"
-          cy="50"
-          r={radiusOuter}
-          stroke="#FF4F21"
-          strokeWidth="6"
-          strokeDasharray={circOuter}
-          strokeDashoffset={offsetOuter}
-          strokeLinecap="round"
-          fill="none"
-          className="transition-all duration-1000 ease-out"
-        />
-        <circle
-          cx="50"
-          cy="50"
-          r={radiusMid}
-          stroke="#34C759"
-          strokeWidth="6"
-          strokeDasharray={circMid}
-          strokeDashoffset={offsetMid}
-          strokeLinecap="round"
-          fill="none"
-          className="transition-all duration-1000 ease-out"
-        />
-        <circle
-          cx="50"
-          cy="50"
-          r={radiusInner}
-          stroke="#FF9500"
-          strokeWidth="6"
-          strokeDasharray={circInner}
-          strokeDashoffset={offsetInner}
-          strokeLinecap="round"
-          fill="none"
-          className="transition-all duration-1000 ease-out"
-        />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center">
-        <Flame size={16} className="text-[#FF4F21]" />
-      </div>
-    </div>
-  );
-}
-
-function DashboardPageContent() {
+export default function HomeDashboard() {
   const { user } = useAuth();
-  const searchParams = useSearchParams();
-  const isAnalyzeMode = searchParams?.get('tab') === 'biomechanics';
-
-  const [latestAnalysis, setLatestAnalysis] = useState<any>(null);
-  const [allAnalysesList, setAllAnalysesList] = useState<any[]>([]);
-  const [fetchError, setFetchError] = useState<FetchErrorPresentation | null>(null);
-
-  const scrollToStudio = () => {
-    const el = document.getElementById('biomechanics-upload-section');
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const fetchLatest = async () => {
-    try {
-      const res = await api.get('/analysis/list');
-      setFetchError(null);
-      const list = res.data?.data ?? res.data ?? [];
-      if (Array.isArray(list)) {
-        setAllAnalysesList(list);
-        const completed = list.filter((a: any) => a.status === 'COMPLETED');
-        if (completed.length > 0) {
-          completed.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-          setLatestAnalysis(completed[0]);
-        } else {
-          setLatestAnalysis(null);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to load analysis for hero', err);
-      setFetchError(classifyFetchError(err));
-    }
-  };
+  const reduce = useReducedMotion();
+  const [points, setPoints] = useState<TrendPoint[] | null>(null);
+  const [ml, setMl] = useState<MlStatus | null>(null);
 
   useEffect(() => {
-    fetchLatest();
+    api.get('/sensor-sessions/trends').then((r) => setPoints(unwrapApiData<TrendPoint[]>(r) || [])).catch(() => setPoints([]));
+    api.get('/sensor-sessions/ml/status').then((r) => setMl(unwrapApiData<MlStatus>(r))).catch(() => setMl(null));
   }, []);
 
-  const athleteName = user?.physicalProfile?.full_name || user?.name || user?.username || 'Athlete';
-  const firstName = athleteName.split(' ')[0];
+  const name = (user?.physicalProfile?.full_name || user?.name || user?.username || '').split(' ')[0];
+  const last = points && points.length ? points[points.length - 1] : null;
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+  const thisWeek = points ? points.filter((p) => p.date >= weekAgo).length : null;
+  const chart = (points || []).slice(-12).map((p) => ({ d: new Date(p.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), c: p.consistency, cad: p.cadence }));
 
-  const cadence: number | null = latestAnalysis?.metrics?.cadence ?? null;
-  const gct: number | null = latestAnalysis?.metrics?.gct ?? null;
-  const strideLength: number | null = latestAnalysis?.metrics?.strideLength ?? null;
-  const symmetry: number | null = latestAnalysis?.metrics?.symmetry ?? null;
-  const readinessScore = latestAnalysis?.scores?.performanceScore ?? null;
-
-  const currentDate = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-  }).toUpperCase();
+  const stats: { label: string; value: string | number | null; unit?: string }[] = [
+    { label: 'Sessions this week', value: thisWeek },
+    { label: 'Last cadence', value: last?.cadence ?? null, unit: 'spm' },
+    { label: 'Last consistency', value: last?.consistency ?? null, unit: '/100' },
+    { label: 'Last L/R difference', value: last?.lrMuscleDiff ?? null, unit: '%' },
+  ];
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 pb-24 space-y-7 animate-fadeIn font-poppins relative z-10 text-[#1C1C1E]">
-      
-      {/* 1. TOP WELCOME & ACTION BAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <span className="text-[11px] font-bold tracking-wider text-[#8E8E93] uppercase block">
-            {currentDate}
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#1C1C1E] tracking-tight mt-0.5">
-            {isAnalyzeMode ? 'Kinematic Studio' : `Hello, ${firstName} 👋`}
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={scrollToStudio}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#FF4F21] text-white text-xs font-bold shadow-md shadow-[#FF4F21]/20 hover:bg-[#E03E12] active:scale-95 transition cursor-pointer"
-          >
-            <UploadCloud size={15} />
-            <span>Upload Sprint Video</span>
-          </button>
-
-          <Link
-            href="/reports"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white border border-black/[0.08] text-[#1C1C1E] text-xs font-bold hover:bg-zinc-50 active:scale-95 transition shadow-2xs"
-          >
-            <FileText size={14} className="text-[#8E8E93]" />
-            <span>Reports</span>
-          </Link>
-        </div>
-      </div>
-
-      {fetchError && !isAnalyzeMode && (
-        <DataFetchError error={fetchError} onRetry={fetchLatest} />
-      )}
-
-      {/* 2. SPRINT READINESS & ACTIVITY RINGS SUMMARY CARD */}
-      {!isAnalyzeMode && !fetchError && (
-        <div className="rounded-[28px] bg-white border border-black/[0.06] p-6 sm:p-7 shadow-xs transition-all">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-
-            {/* Concentric Rings & Readiness KPI */}
-            <div className="flex items-center gap-6">
-              <ActivityRings cadence={cadence} gct={gct} symmetry={symmetry} />
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#8E8E93]">
-                    Sprint Readiness Index
-                  </span>
-                  {readinessScore !== null && (
-                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#34C759]/10 text-[#34C759]">
-                      {readinessScore >= 80 ? 'Optimal' : readinessScore >= 60 ? 'Building' : 'Developing'}
-                    </span>
-                  )}
-                </div>
-                <h2 className="text-3xl sm:text-4xl font-black text-[#1C1C1E] tracking-tight mt-1">
-                  {readinessScore !== null ? readinessScore : '—'}{' '}
-                  <span className="text-sm font-semibold text-[#8E8E93]">/ 100</span>
-                </h2>
-                <p className="text-xs font-medium text-[#636366] mt-1.5 max-w-sm">
-                  {readinessScore !== null
-                    ? 'Kinetic elasticity and bilateral symmetry are primed for high-velocity acceleration.'
-                    : 'Upload your first sprint video to generate comprehensive biomechanical readiness.'}
-                </p>
-              </div>
-            </div>
-
-            {/* Metric Legend Tiles */}
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-black/[0.06] lg:pl-6">
-              
-              <div className="flex-1 min-w-[110px] p-3.5 rounded-2xl bg-[#F8F8FA] border border-black/[0.03]">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#FF4F21]">
-                  <span className="h-2 w-2 rounded-full bg-[#FF4F21]" /> Cadence
-                </div>
-                <div className="text-lg font-black text-[#1C1C1E] mt-1">
-                  {cadence !== null ? cadence : '—'}{' '}
-                  <span className="text-[10px] text-[#8E8E93] font-normal">SPM</span>
-                </div>
-              </div>
-
-              <div className="flex-1 min-w-[110px] p-3.5 rounded-2xl bg-[#F8F8FA] border border-black/[0.03]">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#34C759]">
-                  <span className="h-2 w-2 rounded-full bg-[#34C759]" /> Symmetry
-                </div>
-                <div className="text-lg font-black text-[#1C1C1E] mt-1">
-                  {symmetry !== null ? `${symmetry}%` : '—'}
-                </div>
-              </div>
-
-              <div className="flex-1 min-w-[110px] p-3.5 rounded-2xl bg-[#F8F8FA] border border-black/[0.03]">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#FF9500]">
-                  <span className="h-2 w-2 rounded-full bg-[#FF9500]" /> Contact Time
-                </div>
-                <div className="text-lg font-black text-[#1C1C1E] mt-1">
-                  {gct !== null ? gct : '—'}{' '}
-                  <span className="text-[10px] text-[#8E8E93] font-normal">MS</span>
-                </div>
-              </div>
-
-            </div>
-
-          </div>
-        </div>
-      )}
-
-      {/* 3. 4-TILE BIOMECHANICAL TELEMETRY GRID */}
-      {!isAnalyzeMode && !fetchError && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-
-          {/* Metric 1: Cadence */}
-          <div className="rounded-3xl bg-white border border-black/[0.06] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
-            <div className="flex items-start justify-between">
-              <span className="text-[11px] font-bold text-[#8E8E93] uppercase tracking-wider">
-                Step Frequency
-              </span>
-              <div className="h-8 w-8 rounded-xl bg-[#FF4F21]/10 text-[#FF4F21] flex items-center justify-center font-bold">
-                <Timer size={16} />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-black text-[#1C1C1E] tracking-tight">
-                {cadence !== null ? cadence : '—'}
-              </span>
-              <span className="text-xs font-semibold text-[#8E8E93] ml-1">spm</span>
-              <div className="text-[11px] font-semibold text-[#34C759] flex items-center gap-1 mt-1">
-                <TrendingUp size={12} /> {cadence !== null ? 'Target ~180 SPM' : 'Awaiting sprint video'}
-              </div>
-            </div>
-          </div>
-
-          {/* Metric 2: Ground Contact Time */}
-          <div className="rounded-3xl bg-white border border-black/[0.06] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
-            <div className="flex items-start justify-between">
-              <span className="text-[11px] font-bold text-[#8E8E93] uppercase tracking-wider">
-                Ground Contact Time
-              </span>
-              <div className="h-8 w-8 rounded-xl bg-[#FF4F21]/10 text-[#FF4F21] flex items-center justify-center font-bold">
-                <Footprints size={16} />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-black text-[#1C1C1E] tracking-tight">
-                {gct !== null ? gct : '—'}
-              </span>
-              <span className="text-xs font-semibold text-[#8E8E93] ml-1">ms</span>
-              <div className="text-[11px] font-semibold text-[#FF4F21] flex items-center gap-1 mt-1">
-                <CheckCircle2 size={12} /> {gct !== null ? '< 100ms Elite Standard' : 'Awaiting sprint video'}
-              </div>
-            </div>
-          </div>
-
-          {/* Metric 3: Stride Length */}
-          <div className="rounded-3xl bg-white border border-black/[0.06] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
-            <div className="flex items-start justify-between">
-              <span className="text-[11px] font-bold text-[#8E8E93] uppercase tracking-wider">
-                Stride Amplitude
-              </span>
-              <div className="h-8 w-8 rounded-xl bg-[#FF4F21]/10 text-[#FF4F21] flex items-center justify-center font-bold">
-                <Zap size={16} />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-black text-[#1C1C1E] tracking-tight">
-                {strideLength !== null ? strideLength : '—'}
-              </span>
-              <span className="text-xs font-semibold text-[#8E8E93] ml-1">m</span>
-              <div className="text-[11px] font-semibold text-[#8E8E93] flex items-center gap-1 mt-1">
-                Optimal: 2.10–2.25m
-              </div>
-            </div>
-          </div>
-
-          {/* Metric 4: Kinetic Symmetry */}
-          <div className="rounded-3xl bg-white border border-black/[0.06] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
-            <div className="flex items-start justify-between">
-              <span className="text-[11px] font-bold text-[#8E8E93] uppercase tracking-wider">
-                Bilateral Balance
-              </span>
-              <div className="h-8 w-8 rounded-xl bg-[#34C759]/10 text-[#34C759] flex items-center justify-center font-bold">
-                <Target size={16} />
-              </div>
-            </div>
-            <div className="mt-3">
-              <span className="text-2xl sm:text-3xl font-black text-[#1C1C1E] tracking-tight">
-                {symmetry !== null ? symmetry : '—'}
-              </span>
-              <span className="text-xs font-semibold text-[#8E8E93] ml-1">%</span>
-              <div className={`text-[11px] font-semibold flex items-center gap-1 mt-1 ${symmetry && symmetry >= 90 ? 'text-[#34C759]' : 'text-[#FF4F21]'}`}>
-                <CheckCircle2 size={12} /> {symmetry ? (symmetry >= 90 ? 'Balanced symmetry' : 'Imbalance detected') : 'Awaiting sprint video'}
-              </div>
-            </div>
-          </div>
-
-        </div>
-      )}
-
-      {/* 4. KINEMATIC VIDEO UPLOAD STUDIO */}
-      <div
-        id="biomechanics-upload-section"
-        className="rounded-[28px] bg-white border border-black/[0.06] p-6 sm:p-7 shadow-xs space-y-6"
+    <div className="w-full max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 space-y-5 text-[#1C1C1E]">
+      {/* Hero */}
+      <motion.section
+        initial={reduce ? false : { opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#FF4F21] via-[#FF6A2B] to-[#FF9A4D] text-white"
       >
-        <div className="flex items-center justify-between border-b border-black/[0.06] pb-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-2xl bg-[#FF4F21] text-white flex items-center justify-center shadow-xs">
-              <UploadCloud size={20} />
-            </div>
-            <div>
-              <h3 className="text-base font-black text-[#1C1C1E] tracking-tight">
-                Kinematic Studio
-              </h3>
-              <p className="text-xs text-[#8E8E93] font-medium">
-                Instant 33-point computer vision pose estimation for sprint telemetry
-              </p>
+        <div className="relative grid md:grid-cols-[1.1fr_1fr]">
+          <div className="p-6 sm:p-8 flex flex-col justify-center gap-3">
+            <p className="text-sm text-white/85">{name ? `Hi ${name},` : 'Welcome,'}</p>
+            <h1 className="text-[26px] sm:text-4xl font-extrabold leading-tight tracking-tight">Ready for your next session?</h1>
+            <p className="text-sm text-white/85 max-w-sm">Put on both sleeves, connect, and record. Results come back in seconds.</p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Link href="/sleeve" className="min-h-[46px] px-6 rounded-full bg-white text-[#FF4F21] font-bold text-sm flex items-center gap-2 active:scale-95 transition">
+                <Radio size={16} /> Record now
+              </Link>
+              <Link href="/sleeve/progress" className="min-h-[46px] px-5 rounded-full bg-white/15 text-white font-semibold text-sm flex items-center gap-2 backdrop-blur">
+                <TrendingUp size={16} /> My progress
+              </Link>
             </div>
           </div>
-          <div className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-[#8E8E93] bg-[#F8F8FA] px-3.5 py-1.5 rounded-full border border-black/[0.04]">
-            <span className="h-2 w-2 rounded-full bg-[#34C759] animate-pulse" />
-            <span>AI Pose Engine Ready</span>
+          <div className="relative h-[200px] md:h-auto md:min-h-[260px] m-3 md:m-4 rounded-[22px] bg-[#16161A] overflow-hidden">
+            <GearModel product="sleeve" exploded={false} />
           </div>
         </div>
+      </motion.section>
 
-        {/* Biomechanics Studio Panel */}
-        <div>
-          <BiomechanicsPanel
-            analysesList={allAnalysesList}
-            onAnalysesUpdated={fetchLatest}
-          />
-        </div>
+      {/* Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {stats.map((s, i) => (
+          <motion.div key={s.label} {...fade(i)} className={`${CARD} p-4`}>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#8E8E93]">{s.label}</div>
+            {points === null ? (
+              <div className="mt-2 h-7 w-16 rounded-lg bg-[#F2F2F7] animate-pulse" />
+            ) : (
+              <div className={`mt-1.5 font-extrabold tracking-tight ${s.value != null ? 'text-[26px]' : 'text-xl text-[#C7C7CC]'}`}>
+                {s.value ?? '—'}{s.value != null && s.unit && <span className="ml-1 text-sm font-medium text-[#8E8E93]">{s.unit}</span>}
+              </div>
+            )}
+          </motion.div>
+        ))}
       </div>
 
-      {/* 5. QUICK PERFORMANCE HUB (3 ACTION CARDS) */}
-      {!isAnalyzeMode && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          
-          <Link
-            href="/injury-risk"
-            className="p-5 rounded-3xl bg-white border border-black/[0.06] hover:border-[#FF4F21]/30 hover:shadow-md transition group"
-          >
-            <div className="h-9 w-9 rounded-2xl bg-[#FFF5F2] text-[#FF4F21] flex items-center justify-center mb-3">
-              <ShieldCheck size={18} />
+      <div className="grid lg:grid-cols-[1.4fr_1fr] gap-4">
+        {/* Trend or empty state */}
+        <motion.div {...fade(4)} className={`${CARD} p-5`}>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-bold">Movement consistency</h2>
+            <Link href="/sleeve/progress" className="text-xs font-semibold text-[#FF4F21]">All charts →</Link>
+          </div>
+          {points && points.length >= 2 ? (
+            <div className="h-44">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chart}>
+                  <defs>
+                    <linearGradient id="hc" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#FF4F21" stopOpacity={0.35} />
+                      <stop offset="100%" stopColor="#FF4F21" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="d" tick={{ fontSize: 10 }} minTickGap={20} />
+                  <Tooltip />
+                  <Area dataKey="c" name="Consistency" stroke="#FF4F21" strokeWidth={2.2} fill="url(#hc)" connectNulls />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
-            <h4 className="text-sm font-black text-[#1C1C1E] group-hover:text-[#FF4F21] transition-colors">
-              Injury Risk Guard
-            </h4>
-            <p className="text-xs text-[#636366] mt-1 line-clamp-2">
-              Assess hamstring eccentric load and pelvic stability trends.
-            </p>
-            <div className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#FF4F21]">
-              <span>View Scan</span>
-              <ArrowRight size={13} className="group-hover:translate-x-1 transition-transform" />
+          ) : (
+            <div className="h-44 flex flex-col items-center justify-center text-center text-sm text-[#8E8E93] gap-2">
+              <Activity className="text-[#FF4F21]" />
+              {points === null ? 'Loading…' : 'Record 2 or more real sessions to see your trend.'}
             </div>
-          </Link>
+          )}
+        </motion.div>
 
-          <Link
-            href="/recommendations"
-            className="p-5 rounded-3xl bg-white border border-black/[0.06] hover:border-[#FF4F21]/30 hover:shadow-md transition group"
-          >
-            <div className="h-9 w-9 rounded-2xl bg-[#FFF5F2] text-[#FF4F21] flex items-center justify-center mb-3">
-              <Target size={18} />
-            </div>
-            <h4 className="text-sm font-black text-[#1C1C1E] group-hover:text-[#FF4F21] transition-colors">
-              Norm Benchmarks
-            </h4>
-            <p className="text-xs text-[#636366] mt-1 line-clamp-2">
-              Compare your cadence & GCT against collegiate athletic tiers.
-            </p>
-            <div className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#FF4F21]">
-              <span>View Norms</span>
-              <ArrowRight size={13} className="group-hover:translate-x-1 transition-transform" />
-            </div>
-          </Link>
-
-          <Link
-            href="/copilot"
-            className="p-5 rounded-3xl bg-white border border-black/[0.06] hover:border-[#FF4F21]/30 hover:shadow-md transition group"
-          >
-            <div className="h-9 w-9 rounded-2xl bg-[#FFF5F2] text-[#FF4F21] flex items-center justify-center mb-3">
-              <Sparkles size={18} />
-            </div>
-            <h4 className="text-sm font-black text-[#1C1C1E] group-hover:text-[#FF4F21] transition-colors">
-              AI Sprint Coach
-            </h4>
-            <p className="text-xs text-[#636366] mt-1 line-clamp-2">
-              Get direct technical cues and personalized training drills.
-            </p>
-            <div className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-[#FF4F21]">
-              <span>Consult Copilot</span>
-              <ArrowRight size={13} className="group-hover:translate-x-1 transition-transform" />
-            </div>
-          </Link>
-
+        {/* Last session + quick links */}
+        <div className="space-y-3">
+          {last && (
+            <motion.div {...fade(5)}>
+              <Link href={`/sleeve/${last.id}`} className={`${CARD} p-4 flex items-center gap-3`}>
+                <div className="h-11 w-11 rounded-2xl bg-[#FFF1EC] text-[#FF4F21] flex items-center justify-center"><Radio size={20} /></div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[11px] font-semibold uppercase text-[#8E8E93]">Last session</div>
+                  <div className="font-bold text-sm capitalize truncate">{last.activity} · {new Date(last.date).toLocaleDateString()}</div>
+                  {last.anomaly && <div className="text-xs text-orange-700 flex items-center gap-1"><AlertTriangle size={12} /> Unusual for you — take a look</div>}
+                </div>
+                <ChevronRight size={18} className="text-[#C7C7CC]" />
+              </Link>
+            </motion.div>
+          )}
+          {[
+            { href: '/sleeve/assistant', icon: MessageCircle, title: 'Ask AI', text: 'Questions about your own data' },
+            { href: '/sleeve/coach', icon: Users, title: 'Coach', text: 'Share sessions with your coach' },
+          ].map((q, i) => (
+            <motion.div key={q.href} {...fade(6 + i)}>
+              <Link href={q.href} className={`${CARD} p-4 flex items-center gap-3`}>
+                <div className="h-11 w-11 rounded-2xl bg-[#1C1C1E] text-white flex items-center justify-center"><q.icon size={20} /></div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-sm">{q.title}</div>
+                  <div className="text-xs text-[#8E8E93]">{q.text}</div>
+                </div>
+                <ChevronRight size={18} className="text-[#C7C7CC]" />
+              </Link>
+            </motion.div>
+          ))}
+          {ml && (
+            <motion.div {...fade(8)} className={`${CARD} p-4 flex items-center gap-3`}>
+              <div className="h-11 w-11 rounded-2xl bg-[#FFF1EC] text-[#FF4F21] flex items-center justify-center"><Brain size={20} /></div>
+              <div className="flex-1 min-w-0 text-sm">
+                <div className="font-bold">AI model</div>
+                <div className="text-xs text-[#8E8E93]">
+                  {ml.model ? `Trained · tested accuracy ${ml.model.cvSessionAccuracy != null ? Math.round(ml.model.cvSessionAccuracy * 100) + '%' : '—'}` : `Learning: ${ml.realSessions} of ${ml.minSessions} real sessions`}
+                </div>
+              </div>
+            </motion.div>
+          )}
         </div>
-      )}
-
+      </div>
     </div>
-  );
-}
-
-function DashboardLoading() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F2F2F7] text-[#8E8E93] text-xs font-bold uppercase tracking-wider font-poppins">
-      <Activity className="h-5 w-5 animate-spin mr-3 text-[#FF4F21]" /> Loading Telemetry...
-    </div>
-  );
-}
-
-export default function DashboardPage() {
-  return (
-    <Suspense fallback={<DashboardLoading />}>
-      <DashboardPageContent />
-    </Suspense>
   );
 }
