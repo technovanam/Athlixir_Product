@@ -202,7 +202,25 @@ Storage when a bucket is configured, for future model training. Reads: owner onl
   sessions of the same activity (needs 3). `direction` is higher / lower / usual (|z| > 1.5).
   It uses no population norms and has no medical meaning.
 
-## 6. What this phase does NOT do
+## 6. v2 additions (rule-based-v1)
+
+- **Engine:** 50 Hz + 100 Hz notch filter. Extra EMG features: MAV, iEMG, mean frequency, zero crossings, waveform length,
+  slope sign changes, variance, inter-burst interval, and start→end activity change. Fatigue timeline uses 5 s segments
+  (RMS and MDF). Movement features: stride time, stride CV %, impact CV %, a consistency score (placeholder scale:
+  100 − 5 × stride CV %), early-vs-late consistency, peak acceleration, movement frequency and moving time.
+- **Upload context:** optional `rpe` (1–10), `surface`, `footwear`, `notes`.
+- **Insights:** the server adds `result.insights = { anomaly, recommendations[] }`. Each recommendation has a title, its evidence (numbers)
+  and an action. An anomaly is flagged when 2+ baseline measures have |z| > 2.5.
+- `GET /api/sensor-sessions/trends?includeSimulated=` returns one point per session for the progress charts.
+- `POST /api/sensor-sessions/assistant {question, athleteUid?}` answers only from the athlete's data (Claude, then Gemini, then
+  a plain data summary).
+- **Coach sharing (athlete-controlled):** `POST share-code` (6 characters, 24 h, one use), `POST coach/link {code}`,
+  `GET coaches`, `DELETE coaches/:coachUid`, `GET coach/athletes`, `GET coach/athletes/:uid/sessions|trends`.
+  A linked coach can read sessions and comment (`POST :id/comments`). Only the owner can delete.
+  Backend-only collections: `sleeve_share_codes`, `sleeve_coach_links`.
+- **Report:** `/sleeve/[id]/report` is a printable page. "Download PDF" uses the browser's Save as PDF.
+
+## 7. What this phase does NOT do
 
 - No injury prediction. No model accuracy is shown until a model is trained on real sessions.
 - No co-contraction / activation order (one EMG channel per leg).

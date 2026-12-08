@@ -17,6 +17,9 @@ import {
 } from '../dto/create-sensor-session.dto';
 
 import { computeBaseline, ResultLike } from './baseline';
+import { buildInsights } from './insights';
+import { SleeveCoachService } from './sleeve-coach.service';
+import { SleeveAssistantService } from './sleeve-assistant.service';
 
 export const SENSOR_SESSIONS_COLLECTION = 'sensor_sessions';
 /** Backend-only: per-window ML features of real sessions (training data). */
@@ -30,6 +33,7 @@ export const ML_ADMINS_COLLECTION = 'ml_admins';
 const ATHLETE_PROFILES_COLLECTION = 'athlete_profiles';
 
 type Requester = { uid: string };
+type SessionDoc = Record<string, unknown> & { id: string; userId?: string };
 
 /** Subset of the ai-engine response used for list summaries. */
 interface SleeveResult {
@@ -37,13 +41,18 @@ interface SleeveResult {
   alerts?: unknown[];
   quality?: { overall?: number };
   symmetry?: Record<string, { si_pct?: number | null }>;
+  insights?: { anomaly?: { flagged?: boolean } };
 }
 
 @Injectable()
 export class SensorSessionsService {
   private readonly logger = new Logger(SensorSessionsService.name);
 
-  constructor(private readonly firebaseService: FirebaseService) {}
+  constructor(
+    private readonly firebaseService: FirebaseService,
+    private readonly coach: SleeveCoachService,
+    private readonly assistant: SleeveAssistantService,
+  ) {}
 
   private get db() {
     return this.firebaseService.firestore;
@@ -174,7 +183,9 @@ export class SensorSessionsService {
           createdAt: new Date().toISOString(),
         });
       }
-      result.baseline = await this.baselineFor(uid, dto, result);
+      const baseline = await this.baselineFor(uid, dto, result);
+      result.baseline = baseline;
+      result.insights = buildInsights(result, baseline);
     } catch (err) {
       status = 'ANALYSIS_FAILED';
       error =
@@ -191,6 +202,11 @@ export class SensorSessionsService {
       simulated: dto.simulated,
       firmwareVersion: dto.firmwareVersion ?? null,
       legsPresent,
+      rpe: dto.rpe ?? null,
+      surface: dto.surface ?? null,
+      footwear: dto.footwear ?? null,
+      notes: dto.notes ?? null,
+      comments: [] as unknown[],
       status,
       error,
       result,
@@ -329,6 +345,7 @@ export class SensorSessionsService {
           legsPresent?: string[];
           status?: string;
           createdAt?: string;
+          rpe?: number | null;
           result?: SleeveResult | null;
         };
         const result = data.result || null;
@@ -342,12 +359,14 @@ export class SensorSessionsService {
           legsPresent: data.legsPresent,
           status: data.status,
           createdAt: data.createdAt,
+          rpe: data.rpe ?? null,
           summary: result
             ? {
                 combined: result.combined ?? null,
                 alertCount: result.alerts?.length ?? 0,
                 quality: result.quality?.overall ?? null,
                 rmsSymmetryPct: result.symmetry?.rms_mean?.si_pct ?? null,
+                anomaly: result.insights?.anomaly?.flagged ?? false,
               }
             : null,
         };
@@ -355,22 +374,114 @@ export class SensorSessionsService {
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
 
-  async get(id: string, requester: Requester) {
+  private async loadSession(id: string) {
     const doc = await this.db
       .collection(SENSOR_SESSIONS_COLLECTION)
       .doc(id)
       .get();
-    // Same response for "missing" and "not yours" so ids can't be probed.
-    if (!doc.exists || doc.data()?.userId !== requester.uid) {
+    return doc.exists ? ({ ...doc.data(), id: doc.id } as SessionDoc) : null;
+  }
+
+  /** Owner, or a coach the owner has linked. Same 404 otherwise (no probing). */
+  async get(id: string, requester: Requester) {
+    const s = await this.loadSession(id);
+    if (
+      !s ||
+      !s.userId ||
+      (s.userId !== requester.uid &&
+        !(await this.coach.isLinked(s.userId, requester.uid)))
+    ) {
       throw new NotFoundException('Sensor session not found');
     }
-    return { id: doc.id, ...doc.data() };
+    return { ...s, viewerIsOwner: s.userId === requester.uid } as SessionDoc & {
+      viewerIsOwner: boolean;
+    };
+  }
+
+  async addComment(id: string, requester: Requester, text: string) {
+    const s = await this.get(id, requester);
+    const comment = {
+      by: requester.uid,
+      role: s.viewerIsOwner ? 'athlete' : 'coach',
+      name: await this.coach.displayName(requester.uid),
+      text: text.trim(),
+      at: new Date().toISOString(),
+    };
+    const comments = [...((s.comments as unknown[]) || []), comment].slice(-50);
+    await this.db
+      .collection(SENSOR_SESSIONS_COLLECTION)
+      .doc(id)
+      .update({ comments });
+    return comment;
+  }
+
+  /** One point per completed session, oldest first, for progress charts. */
+  async trends(uid: string, includeSimulated = false) {
+    const snap = await this.db
+      .collection(SENSOR_SESSIONS_COLLECTION)
+      .where('userId', '==', uid)
+      .get();
+    const avg = (vals: unknown[]) => {
+      const v = vals.filter(
+        (x): x is number => typeof x === 'number' && Number.isFinite(x),
+      );
+      return v.length
+        ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100
+        : null;
+    };
+    type Leg = { emg?: Record<string, unknown>; acc?: Record<string, unknown> };
+    const docs: SessionDoc[] = snap.docs.map((d) =>
+      Object.assign({ id: d.id }, d.data() as Record<string, unknown>),
+    );
+    return docs
+      .filter(
+        (d) =>
+          d.status === 'COMPLETED' &&
+          d.result &&
+          (includeSimulated || !d.simulated),
+      )
+      .map((d) => {
+        const r = d.result as {
+          legs?: Partial<Record<'L' | 'R', Leg>>;
+          combined?: { cadence_spm?: number };
+          symmetry?: Record<string, { si_pct?: number }>;
+          quality?: { overall?: number };
+          insights?: { anomaly?: { flagged?: boolean } };
+        };
+        const legs = Object.values(r.legs || {});
+        const pick = (g: 'emg' | 'acc', k: string) =>
+          avg(legs.map((l) => l[g]?.[k]));
+        return {
+          id: d.id,
+          date: (d.startedAt as string) || (d.createdAt as string),
+          activity: d.activity as string,
+          simulated: !!d.simulated,
+          durationSec: d.durationSec as number,
+          rpe: (d.rpe as number) ?? null,
+          cadence: r.combined?.cadence_spm ?? pick('acc', 'cadence_spm'),
+          muscleActivity: pick('emg', 'rms_mean'),
+          medianFreq: pick('emg', 'median_freq_hz'),
+          mdfSlope: pick('emg', 'mdf_slope_hz_per_min'),
+          peakImpact: pick('acc', 'peak_impact_g'),
+          consistency: pick('acc', 'consistency_score'),
+          lrMuscleDiff: r.symmetry?.rms_mean?.si_pct ?? null,
+          lrImpactDiff: r.symmetry?.peak_impact_g?.si_pct ?? null,
+          quality: r.quality?.overall ?? null,
+          anomaly: !!r.insights?.anomaly?.flagged,
+        };
+      })
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   }
 
   async remove(id: string, requester: Requester) {
-    const session = (await this.get(id, requester)) as {
+    const session = (await this.loadSession(id)) as {
+      userId?: string;
       rawPath?: string | null;
-    };
+    } | null;
+    // Only the owner can delete (coaches have read + comment access only).
+    if (!session || session.userId !== requester.uid) {
+      throw new NotFoundException('Sensor session not found');
+    }
     if (session.rawPath && process.env.FIREBASE_STORAGE_BUCKET) {
       try {
         await this.firebaseService.storage
@@ -384,5 +495,87 @@ export class SensorSessionsService {
     await this.db.collection(SENSOR_SESSIONS_COLLECTION).doc(id).delete();
     await this.db.collection(SENSOR_FEATURES_COLLECTION).doc(id).delete();
     return { id, deleted: true };
+  }
+
+  /** Latest real session, trimmed to what the assistant needs. */
+  private async latestDetail(uid: string) {
+    const all = (await this.list(uid)).filter(
+      (x) => !x.simulated && x.status === 'COMPLETED',
+    );
+    if (!all.length) return null;
+    const s = await this.loadSession(all[0].id);
+    const r = (s?.result || {}) as Record<string, unknown>;
+    const legs = (r.legs || {}) as Record<
+      string,
+      { emg?: Record<string, unknown>; acc?: Record<string, unknown> }
+    >;
+    const slim: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(legs)) {
+      const emg = { ...(v.emg || {}) };
+      delete emg.timeline;
+      slim[k] = { emg, acc: v.acc };
+    }
+    return {
+      date: s?.startedAt,
+      activity: s?.activity,
+      muscle: s?.muscle,
+      rpe: s?.rpe ?? null,
+      legs: slim,
+      symmetry: r.symmetry,
+      alerts: r.alerts,
+      insights: r.insights,
+      baseline: r.baseline,
+    };
+  }
+
+  async ask(uid: string, question: string, athleteUid?: string) {
+    let target = uid;
+    if (athleteUid && athleteUid !== uid) {
+      await this.coach.assertLinked(athleteUid, uid);
+      target = athleteUid;
+    }
+    const [points, latest, name] = await Promise.all([
+      this.trends(target, true),
+      this.latestDetail(target),
+      this.coach.displayName(target),
+    ]);
+    return this.assistant.answer(question, name, points, latest);
+  }
+
+  /** Coach view: every linked athlete with a short status. */
+  async coachAthletes(coachUid: string) {
+    const uids = await this.coach.athleteUidsFor(coachUid);
+    return Promise.all(
+      uids.map(async (a) => {
+        const [name, pts] = await Promise.all([
+          this.coach.displayName(a),
+          this.trends(a, false),
+        ]);
+        const last = pts[pts.length - 1] || null;
+        const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+        return {
+          athleteUid: a,
+          name,
+          realSessions: pts.length,
+          sessionsThisWeek: pts.filter((p) => p.date >= weekAgo).length,
+          last,
+          needsReview:
+            !!last &&
+            (last.anomaly ||
+              (last.quality ?? 1) < 0.5 ||
+              (last.lrMuscleDiff ?? 0) > 25),
+        };
+      }),
+    );
+  }
+
+  async coachAthleteSessions(coachUid: string, athleteUid: string) {
+    await this.coach.assertLinked(athleteUid, coachUid);
+    return this.list(athleteUid);
+  }
+
+  async coachAthleteTrends(coachUid: string, athleteUid: string) {
+    await this.coach.assertLinked(athleteUid, coachUid);
+    return this.trends(athleteUid, false);
   }
 }

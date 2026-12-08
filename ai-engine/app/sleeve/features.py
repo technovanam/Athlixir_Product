@@ -45,7 +45,8 @@ def leg_window_features(leg: dict[str, Any]) -> list[list[float]]:
     if emg.size < emg_fs * WIN_S or acc.ndim != 2 or acc.shape[0] < acc_fs * WIN_S:
         return []
 
-    f = _bp(emg, emg_fs)
+    from app.sleeve.metrics import _notch
+    f = _bp(_notch(emg - np.mean(emg), emg_fs), emg_fs)
     env = np.sqrt(np.convolve(f * f, np.ones(int(0.1 * emg_fs)) / int(0.1 * emg_fs), mode="same"))
     med_env = float(np.median(env)) or 1.0
     p10, p95 = np.percentile(env, [10, 95])

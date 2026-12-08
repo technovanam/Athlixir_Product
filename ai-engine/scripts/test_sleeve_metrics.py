@@ -18,7 +18,7 @@ from app.sleeve.simulator import simulate_session  # noqa: E402
 class TestSleeveMetrics(unittest.TestCase):
     def test_symmetric_session_has_no_lr_alerts(self):
         res = analyze_session(simulate_session(duration_s=40, asymmetry=0.0, seed=1))
-        self.assertEqual(res["model"], "rule-based-v0")
+        self.assertEqual(res["model"], "rule-based-v1")
         self.assertTrue(res["simulated"])
         self.assertFalse([a for a in res["alerts"] if a["code"].startswith("LR_DIFF")])
         self.assertLess(res["symmetry"]["rms_mean"]["si_pct"], 15)
@@ -63,6 +63,41 @@ class TestSleeveMetrics(unittest.TestCase):
         res = analyze_session(sess)
         self.assertEqual(res["symmetry"], {})
         self.assertIn("L", res["legs"])
+
+    def test_extra_emg_features_and_timeline(self):
+        res = analyze_session(simulate_session(duration_s=30, seed=9))
+        e = res["legs"]["L"]["emg"]
+        for k in ("mav", "iemg", "mean_freq_hz", "zc_per_s", "wl_per_s", "ssc_per_s", "variance", "inter_burst_ms"):
+            self.assertIsNotNone(e[k], k)
+        self.assertEqual(len(e["timeline"]["rms"]), 6)  # 30 s / 5 s
+        self.assertGreater(e["mean_freq_hz"], e["median_freq_hz"])  # EMG spectra are right-skewed
+
+    def test_notch_removes_mains_hum(self):
+        import numpy as np
+        from app.sleeve.metrics import emg_metrics
+        t = np.arange(10000) / 1000
+        hum = 2048 + 300 * np.sin(2 * np.pi * 50 * t)  # pure 50 Hz pickup, no muscle
+        out, _, _ = emg_metrics(hum, 1000)
+        self.assertLess(out["rms_mean"], 30)  # would be ~212 without the notch
+
+    def test_consistency_drop_alert(self):
+        import numpy as np
+        from app.sleeve.metrics import acc_metrics
+        fs = 200
+        rng = np.random.default_rng(0)
+        times, t = [], 0.5
+        for i in range(60):
+            t += 0.7 + (rng.normal(0, 0.12) if i > 40 else rng.normal(0, 0.005))
+            times.append(t)
+        n = int((t + 1) * fs)
+        mag = np.ones(n)
+        for tt in times:
+            mag[int(tt * fs)] = 8.0
+        acc = np.stack([np.zeros(n), np.zeros(n), mag], axis=1)
+        out, _, _ = acc_metrics(acc, fs, "running")
+        el = out["consistency_early_late"]
+        self.assertGreater(el["late_cv_pct"], el["early_cv_pct"] * 1.5)
+        self.assertLess(out["consistency_score"], 100)
 
     def test_preview_is_small(self):
         res = analyze_session(simulate_session(duration_s=60, seed=8))

@@ -108,6 +108,31 @@ export class CreateSensorSessionDto {
   @IsInt()
   firmwareVersion?: number;
 
+  @ApiPropertyOptional({ description: 'Session RPE 1-10 (how hard it felt)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  rpe?: number;
+
+  @ApiPropertyOptional({ example: 'synthetic track' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  surface?: string;
+
+  @ApiPropertyOptional({ example: 'spikes' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  footwear?: string;
+
+  @ApiPropertyOptional({ example: '6 x 60 m sprints' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  notes?: string;
+
   @ApiProperty({ type: SleeveLegsDto })
   @ValidateNested()
   @Type(() => SleeveLegsDto)

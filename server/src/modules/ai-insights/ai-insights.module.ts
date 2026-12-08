@@ -17,6 +17,6 @@ import { ConfidenceScoreService } from '../../ai/services/confidence-score.servi
     MetricValidatorService,
     ConfidenceScoreService,
   ],
-  exports: [AiInsightsService],
+  exports: [AiInsightsService, ClaudeService, GeminiService],
 })
 export class AiInsightsModule {}
