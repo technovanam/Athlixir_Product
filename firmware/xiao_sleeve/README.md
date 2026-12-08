@@ -8,7 +8,8 @@ on an Android phone (Chrome). Protocol: `docs/SLEEVE_API_CONTRACT.md`.
 1. Install **Arduino IDE 2**.
 2. File → Preferences → *Additional boards manager URLs*, add:
    `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
-3. Tools → Board → Boards Manager → search **esp32** (by Espressif) → Install.
+3. Tools → Board → Boards Manager → search **esp32** (by Espressif) → pick version **3.3.x** → Install. (Version 4.0 removed `BLEDevice.h`, so it will not build.)
+5. Or skip the IDE: download `ATHLIXIR_LEFT_full_0x0.bin` / `ATHLIXIR_RIGHT_full_0x0.bin` from the `firmware-bin` branch (built by CI) and flash it at address 0x0 with https://espressif.github.io/esptool-js/ in Chrome.
 4. No extra libraries are needed (BLE and Wire come with the esp32 package).
 
 ## 2. Upload (do this twice: left sleeve, then right sleeve)
