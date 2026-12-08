@@ -55,7 +55,10 @@ export class BleSleeveSource implements SleeveSource {
     public leg: Leg,
     public name: string,
     private device: SleeveBluetoothDevice,
-  ) {}
+  ) {
+    // Bench-test firmware (BENCH_SIM=1) advertises as ATHLIXIR-L-SIM / ATHLIXIR-R-SIM.
+    this.simulated = /-SIM$/i.test(name);
+  }
 
   /** Must be called from a user tap (browser rule). */
   static async connect(leg: Leg): Promise<BleSleeveSource> {
@@ -85,13 +88,13 @@ export class BleSleeveSource implements SleeveSource {
     status.addEventListener('characteristicvaluechanged', (e) => {
       const v = (e.target as SleeveBluetoothCharacteristic).value;
       const s = v && parseStatus(v);
-      if (s) this.onStatus(s);
+      if (s) { if (s.simulated) this.simulated = true; this.onStatus(s); }
     });
     this.device.addEventListener('gattserverdisconnected', () => this.onDisconnect());
     await data.startNotifications();
     await status.startNotifications();
     const s = parseStatus(await status.readValue());
-    if (s) setTimeout(() => this.onStatus(s), 0);
+    if (s) { if (s.simulated) this.simulated = true; setTimeout(() => this.onStatus(s), 0); }
   }
 
   async start() {
