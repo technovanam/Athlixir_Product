@@ -31,6 +31,8 @@ export interface SleeveStatus {
   batteryValid: boolean;
   batteryPct: number | null;
   firmwareVersion: number;
+  /** Firmware built with BENCH_SIM=1: signals are generated, not measured. */
+  simulated?: boolean;
 }
 
 export function parsePacket(view: DataView): SleevePacket | null {
@@ -72,6 +74,7 @@ export function parseStatus(view: DataView): SleeveStatus | null {
     batteryValid,
     batteryPct: batteryValid ? view.getUint8(1) : null,
     firmwareVersion: view.getUint16(2, true),
+    simulated: (flags & 8) !== 0,
   };
 }
 

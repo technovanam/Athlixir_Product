@@ -30,6 +30,16 @@
 // 0 = self-locking switch (pod 1): ON = run, OFF = sleep.
 // 1 = momentary push button (pod 2): press = wake, hold 2 s = sleep.
 #define SWITCH_MOMENTARY 0
+// 1 = BENCH TEST: bare XIAO, nothing wired. Ignores the switch and sends SIMULATED
+//     muscle + impact signals over Bluetooth as "ATHLIXIR-L-SIM". The app saves these
+//     sessions labelled "Simulated". Never use for real athlete data.
+#ifndef BENCH_SIM
+#define BENCH_SIM 0
+#endif
+#if BENCH_SIM
+#undef USE_SWITCH_SLEEP
+#define USE_SWITCH_SLEEP 0
+#endif
 // ------------------------------------------------
 
 #define FW_VERSION 100          // 1.0.0
@@ -73,6 +83,28 @@ static uint8_t  lastAcc[6] = {0};
 static void put16(uint8_t *p, uint16_t v) { p[0] = v & 0xFF; p[1] = v >> 8; }
 static void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (v >> (8 * i)) & 0xFF; }
 
+#if BENCH_SIM
+// Simulated gait: ~85 steps/min per leg. Muscle burst before each foot strike, impact spike at strike.
+static const float SIM_STEP_S = 60.0f / 85.0f;
+static float simPhase(uint32_t us) { float t = us * 1e-6f; return t / SIM_STEP_S - floorf(t / SIM_STEP_S); }
+static uint16_t simEmg(uint32_t us) {
+  float ph = simPhase(us);
+  float env = (ph > 0.55f && ph < 0.95f) ? sinf((ph - 0.55f) / 0.4f * 3.14159f) : 0.05f;
+  float noise = (float)((int)(esp_random() % 2001) - 1000) / 1000.0f;
+  int v = 2048 + (int)(noise * (60 + 700 * env));
+  return (uint16_t)constrain(v, 0, 4095);
+}
+static void simAcc(uint32_t us, uint8_t *raw) {
+  float ph = simPhase(us);
+  const float LSB_PER_G = 20.5f;  // ADXL375: 49 mg/LSB
+  float z = 1.0f + 0.6f * sinf(ph * 6.2832f);
+  if (ph < 0.06f) z += 8.0f * (1.0f - ph / 0.06f);       // foot-strike impact
+  float x = 0.4f * sinf(ph * 6.2832f + 1.0f), y = 0.2f * cosf(ph * 6.2832f);
+  int16_t v[3] = {(int16_t)(x * LSB_PER_G), (int16_t)(y * LSB_PER_G), (int16_t)(z * LSB_PER_G)};
+  for (int i = 0; i < 3; i++) put16(&raw[2 * i], (uint16_t)v[i]);
+}
+#endif
+
 static bool adxlWrite(uint8_t reg, uint8_t val) {
   Wire.beginTransmission(ADXL_ADDR);
   Wire.write(reg); Wire.write(val);
@@ -104,6 +136,7 @@ static bool adxlBegin() {
 static void updateStatus() {
   uint8_t s[4];
   s[0] = (streaming ? 1 : 0) | (adxlOk ? 2 : 0);  // bit2 (battery valid) = 0: no divider fitted
+  if (BENCH_SIM) s[0] |= 8;                        // bit3 = simulated signals
   s[1] = 0;
   put16(&s[2], FW_VERSION);
   statusChr->setValue(s, 4);
@@ -176,8 +209,14 @@ void setup() {
   Wire.setClock(400000);
   adxlOk = adxlBegin();
 
-  char name[16];
+  char name[20];
+#if BENCH_SIM
+  adxlOk = true;  // accel is simulated
+  snprintf(name, sizeof(name), "ATHLIXIR-%c-SIM", LEG);
+  Serial.println("BENCH_SIM: sending SIMULATED signals (no sensors needed)");
+#else
   snprintf(name, sizeof(name), "ATHLIXIR-%c", LEG);
+#endif
   BLEDevice::init(name);
   BLEDevice::setMTU(247);
   BLEServer *server = BLEDevice::createServer();
@@ -233,7 +272,11 @@ void loop() {
   // EMG at 1000 Hz
   if ((int32_t)(now - nextEmgUs) >= 0) {
     if (emgCount == 0) put32(&pkt[4], nextEmgUs);
+#if BENCH_SIM
+    put16(&pkt[10 + 2 * emgCount], simEmg(nextEmgUs));
+#else
     put16(&pkt[10 + 2 * emgCount], (uint16_t)analogRead(PIN_EMG));
+#endif
     emgCount++;
     nextEmgUs += EMG_PERIOD_US;
     // If we fell far behind (e.g. BLE stall), resync instead of bursting.
@@ -243,8 +286,12 @@ void loop() {
   // ADXL375 at 200 Hz
   if ((int32_t)(now - nextAccUs) >= 0 && accCount < N_ACC) {
     uint8_t raw[6] = {0};
+#if BENCH_SIM
+    simAcc(nextAccUs, raw); memcpy(lastAcc, raw, 6);
+#else
     if (adxlOk && adxlRead(REG_DATAX0, raw, 6)) memcpy(lastAcc, raw, 6);
     else memcpy(raw, lastAcc, 6);
+#endif
     memcpy(&pkt[10 + 2 * N_EMG + 6 * accCount], raw, 6);  // already little-endian int16 x,y,z
     accCount++;
     nextAccUs += ACC_PERIOD_US;
