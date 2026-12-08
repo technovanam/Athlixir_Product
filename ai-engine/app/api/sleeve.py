@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.api.security import check_internal_secret
+from app.sleeve.assistant import answer as assistant_answer
 from app.sleeve.features import session_features
 from app.sleeve.metrics import analyze_session
 from app.sleeve.model import TrainingError, predict as ml_predict, train as ml_train
@@ -82,3 +83,16 @@ def sleeve_train(req: TrainRequest):
         return ml_train([s.model_dump() for s in req.samples])
     except TrainingError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+
+class AssistantRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=500)
+    who: str = Field("", max_length=120)
+    points: list[dict[str, Any]] = Field(default_factory=list, max_length=2000)
+    latest: Optional[dict[str, Any]] = None
+
+
+@router.post("/sleeve/assistant", dependencies=[Depends(check_internal_secret)])
+def sleeve_assistant(req: AssistantRequest):
+    """ATHLIXIR's own assistant model - no external LLM."""
+    return assistant_answer(req.question, req.points, req.latest, req.who)

@@ -212,8 +212,13 @@ Storage when a bucket is configured, for future model training. Reads: owner onl
 - **Insights:** the server adds `result.insights = { anomaly, recommendations[] }`. Each recommendation has a title, its evidence (numbers)
   and an action. An anomaly is flagged when 2+ baseline measures have |z| > 2.5.
 - `GET /api/sensor-sessions/trends?includeSimulated=` returns one point per session for the progress charts.
-- `POST /api/sensor-sessions/assistant {question, athleteUid?}` answers only from the athlete's data (Claude, then Gemini, then
-  a plain data summary).
+- `POST /api/sensor-sessions/assistant {question, athleteUid?}` uses **ATHLIXIR's own model** (no external LLM):
+  ai-engine `POST /api/sleeve/assistant` (`app/sleeve/assistant.py`, `athlixir-intent-v1`).
+  - Intent model: hashed word + character n-gram TF-IDF with a nearest-centroid classifier, trained at startup on the example questions in the file (16 topics).
+  - Low confidence falls back to a help answer.
+  - Each topic has an answer builder that quotes the athlete's own numbers and never invents values.
+  - Medical and injury questions are declined. Questions about things the hardware can't measure (angles, coordination) are explained.
+  - If the engine is down, the server returns a plain data summary.
 - **Coach sharing (athlete-controlled):** `POST share-code` (6 characters, 24 h, one use), `POST coach/link {code}`,
   `GET coaches`, `DELETE coaches/:coachUid`, `GET coach/athletes`, `GET coach/athletes/:uid/sessions|trends`.
   A linked coach can read sessions and comment (`POST :id/comments`). Only the owner can delete.

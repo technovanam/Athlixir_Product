@@ -144,6 +144,51 @@ class TestSleeveModel(unittest.TestCase):
         self.assertIsNone(predict({"kind": "other"}, [[0.0] * 10]))
 
 
+class TestSleeveAssistant(unittest.TestCase):
+    PTS = [{"id": f"s{i}", "date": f"2026-11-{10 + i:02d}T06:00:00Z", "activity": "running", "simulated": False,
+            "durationSec": 60, "rpe": 6, "cadence": 160 + 2 * i, "muscleActivity": 50.0, "medianFreq": 90.0,
+            "mdfSlope": -3.0, "peakImpact": 7.5, "consistency": 85 + i, "lrMuscleDiff": 20 - i,
+            "lrImpactDiff": 4.0, "quality": 0.9, "anomaly": False} for i in range(6)]
+
+    def test_intent_accuracy_on_unseen_questions(self):
+        from app.sleeve.assistant import IntentModel
+        m = IntentModel()
+        held = {"progress": ["am i progressing", "have my sessions improved"],
+                "lr_difference": ["is my right side stronger", "do my legs differ"],
+                "fatigue": ["did fatigue go up"], "impact": ["how strong is my landing"],
+                "vs_usual": ["is today normal"], "medical": ["could this cause injury"],
+                "cannot_measure": ["what is my joint angle"], "count": ["how many sessions so far"]}
+        tot = sum(len(v) for v in held.values())
+        ok = sum(m.predict(q)[0] == k for k, qs in held.items() for q in qs)
+        self.assertGreaterEqual(ok / tot, 0.8)
+
+    def test_progress_answer_quotes_numbers(self):
+        from app.sleeve.assistant import answer
+        r = answer("Am I improving?", self.PTS, None)
+        self.assertEqual(r["intent"], "progress")
+        self.assertIn("162 spm → 168 spm", r["answer"])  # earlier vs recent averages are quoted
+        self.assertIn("Cadence", r["answer"])
+        self.assertEqual(r["model"], "athlixir-intent-v1")
+
+    def test_no_data_and_demo_ignored(self):
+        from app.sleeve.assistant import answer
+        demo = [dict(p, simulated=True) for p in self.PTS]
+        r = answer("how was my last session", demo, None)
+        self.assertIn("demo sessions are not used", r["answer"])
+        self.assertEqual(r["sessionsUsed"], 0)
+
+    def test_medical_is_refused(self):
+        from app.sleeve.assistant import answer
+        r = answer("will I get injured?", self.PTS, None)
+        self.assertEqual(r["intent"], "medical")
+        self.assertIn("can't diagnose", r["answer"])
+
+    def test_gibberish_falls_back_to_help(self):
+        from app.sleeve.assistant import answer
+        r = answer("qqq zzz xx", self.PTS, None)
+        self.assertEqual(r["intent"], "help")
+
+
 class TestSleeveEndpoint(unittest.TestCase):
     def setUp(self):
         os.environ["INTERNAL_API_SECRET"] = "test-secret"

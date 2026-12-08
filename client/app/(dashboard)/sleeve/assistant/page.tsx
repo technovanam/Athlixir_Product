@@ -43,10 +43,10 @@ export default function SleeveAssistantPage() {
     setMsgs((m) => [...m, { from: 'me', text: question }]);
     setBusy(true);
     try {
-      const res = unwrapApiData<{ answer: string; source: string; sessionsUsed: number }>(
+      const res = unwrapApiData<{ answer: string; source: string; sessionsUsed: number; intent?: string }>(
         await api.post('/sensor-sessions/assistant', { question, ...(who ? { athleteUid: who } : {}) }),
       );
-      setMsgs((m) => [...m, { from: 'ai', text: res.answer, meta: `Based on ${res.sessionsUsed} real session${res.sessionsUsed === 1 ? '' : 's'}${res.source === 'rules' ? ' · plain data summary' : ''}` }]);
+      setMsgs((m) => [...m, { from: 'ai', text: res.answer, meta: `ATHLIXIR model · ${res.sessionsUsed} real session${res.sessionsUsed === 1 ? '' : 's'}${res.source === 'rules' ? ' · plain data summary' : res.intent ? ` · topic: ${res.intent.replace(/_/g, ' ')}` : ''}` }]);
     } catch {
       setMsgs((m) => [...m, { from: 'ai', text: 'Sorry, I could not answer right now. Try again in a minute.' }]);
     } finally {
@@ -60,7 +60,7 @@ export default function SleeveAssistantPage() {
         <div className="h-10 w-10 rounded-2xl bg-[#FF4F21] text-white flex items-center justify-center"><Sparkles size={20} /></div>
         <div className="flex-1">
           <h1 className="text-xl font-extrabold leading-tight">Ask about your sleeve data</h1>
-          <p className="text-xs text-[#8E8E93]">Answers use only your real sessions, with the numbers shown. No medical advice.</p>
+          <p className="text-xs text-[#8E8E93]">ATHLIXIR’s own model — answers only from your real sessions, with the numbers. No outside AI, no medical advice.</p>
         </div>
       </div>
 
