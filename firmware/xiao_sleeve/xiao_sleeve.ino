@@ -25,8 +25,11 @@
 
 // ---------------- user settings ----------------
 #define LEG 'L'                 // 'L' or 'R'
-#define SWITCH_ON_LEVEL HIGH    // flip to LOW if the switch reads reversed (check Serial Monitor)
+#define SWITCH_ON_LEVEL HIGH    // level on SIG when latched ON / pressed; flip to LOW if reversed
 #define USE_SWITCH_SLEEP 1      // 0 = ignore the switch (useful while testing on USB)
+// 0 = self-locking switch (pod 1): ON = run, OFF = sleep.
+// 1 = momentary push button (pod 2): press = wake, hold 2 s = sleep.
+#define SWITCH_MOMENTARY 0
 // ------------------------------------------------
 
 #define FW_VERSION 100          // 1.0.0
@@ -121,6 +124,11 @@ static void goToSleep() {
   Serial.println("Switch OFF -> deep sleep. Turn the switch ON to wake.");
   Serial.flush();
   streaming = false;
+#if SWITCH_MOMENTARY
+  // Wait until the button is released, otherwise it would wake straight away.
+  while (switchIsOn()) delay(10);
+  delay(50);
+#endif
   esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_SW, SWITCH_ON_LEVEL == HIGH ? 1 : 0);
   esp_deep_sleep_start();
 }
@@ -153,8 +161,12 @@ void setup() {
   delay(300);
   pinMode(PIN_SW, INPUT_PULLDOWN);
 
-#if USE_SWITCH_SLEEP
+#if USE_SWITCH_SLEEP && !SWITCH_MOMENTARY
   if (!switchIsOn()) goToSleep();
+#endif
+#if USE_SWITCH_SLEEP && SWITCH_MOMENTARY
+  // Woken by a press: wait for release so the same press isn't read as "hold".
+  while (switchIsOn()) delay(10);
 #endif
 
   analogReadResolution(12);
@@ -195,13 +207,22 @@ void setup() {
 }
 
 void loop() {
-#if USE_SWITCH_SLEEP
+#if USE_SWITCH_SLEEP && !SWITCH_MOMENTARY
   static uint32_t offSince = 0;
   if (!switchIsOn()) {
     if (offSince == 0) offSince = millis();
     if (millis() - offSince > 500) goToSleep();
   } else {
     offSince = 0;
+  }
+#endif
+#if USE_SWITCH_SLEEP && SWITCH_MOMENTARY
+  static uint32_t pressedSince = 0;
+  if (switchIsOn()) {
+    if (pressedSince == 0) pressedSince = millis();
+    if (millis() - pressedSince > 2000) goToSleep();  // hold 2 s to switch off
+  } else {
+    pressedSince = 0;
   }
 #endif
 
