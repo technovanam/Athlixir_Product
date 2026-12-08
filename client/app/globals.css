@@ -1,52 +1,3 @@
-/* Poppins (SIL Open Font License, see /fonts/poppins/OFL.txt) */
-@font-face {
-  font-family: 'Poppins';
-  src: url('/fonts/poppins/poppins-latin-400-normal.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Poppins';
-  src: url('/fonts/poppins/poppins-latin-500-normal.woff2') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Poppins';
-  src: url('/fonts/poppins/poppins-latin-600-normal.woff2') format('woff2');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Poppins';
-  src: url('/fonts/poppins/poppins-latin-700-normal.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Poppins';
-  src: url('/fonts/poppins/poppins-latin-800-normal.woff2') format('woff2');
-  font-weight: 800;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Poppins';
-  src: url('/fonts/poppins/poppins-latin-900-normal.woff2') format('woff2');
-  font-weight: 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 @font-face {
   font-family: 'Mazzard';
   src: url('/Mazzard%20Font/MazzardH-Regular.otf') format('opentype');
@@ -145,19 +96,19 @@ html {
   scroll-behavior: smooth;
   background-color: #F2F2F7;
   color: #1C1C1E;
-  font-family: 'Poppins', 'Mazzard', sans-serif;
+  font-family: 'Mazzard', sans-serif;
 }
 
 body {
   background-color: #F2F2F7;
   color: #1C1C1E;
-  font-family: 'Poppins', 'Mazzard', sans-serif !important;
+  font-family: 'Mazzard', sans-serif !important;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 button, input, optgroup, select, textarea {
-  font-family: 'Poppins', 'Mazzard', sans-serif !important;
+  font-family: 'Mazzard', sans-serif !important;
 }
 
 /* Minimal, sleek scrollbar for landing page and modern browsers */
