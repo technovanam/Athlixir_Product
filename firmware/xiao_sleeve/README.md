@@ -25,6 +25,11 @@ on an Android phone (Chrome). Protocol: `docs/SLEEVE_API_CONTRACT.md`.
 
 ## 3. Switch check
 
+**Pod 2 uses a normal push button** (momentary, GND / 5V / SIG module). Set `#define SWITCH_MOMENTARY 1` for that pod:
+press once to switch on (wake), hold for 2 seconds to switch off (sleep). Wire it exactly like the self-lock switch
+(GND to GND, "5V" to 3V3, SIG to D8). Pod 1 with the self-locking switch keeps `SWITCH_MOMENTARY 0`.
+
+
 With `USE_SWITCH_SLEEP 1`: switch OFF puts the board into deep sleep, and switch ON wakes it (it restarts).
 If it behaves backwards, change `SWITCH_ON_LEVEL` to `LOW`.
 
