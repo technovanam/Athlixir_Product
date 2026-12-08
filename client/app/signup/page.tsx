@@ -93,7 +93,7 @@ export default function SignupPage() {
           <div className="space-y-6 max-w-lg my-auto">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FFF5F2] border border-[#FF4F21]/20 text-xs font-bold text-[#FF4F21] uppercase tracking-wider shadow-2xs">
               <Sparkles size={14} className="text-[#FF4F21]" />
-              <span>Next-Gen Athlete Intelligence</span>
+              <span>Athlixir Sleeve</span>
             </div>
 
             <h1 className="text-4xl xl:text-5xl font-black text-[#1C1C1E] leading-[1.1] tracking-tight">
@@ -101,7 +101,7 @@ export default function SignupPage() {
             </h1>
 
             <p className="text-[#636366] text-sm xl:text-base leading-relaxed font-normal">
-              Join thousands of sprinters, coaches, and sports science teams extracting markerless 3D joint kinetics from everyday mobile video.
+              Create your account, connect your sleeves and record your first session.
             </p>
 
             {/* Feature Badges Strip */}
@@ -110,13 +110,13 @@ export default function SignupPage() {
                 <div className="p-1.5 rounded-lg bg-[#FF4F21]/10 text-[#FF4F21]">
                   <ShieldCheck size={16} />
                 </div>
-                <span>Hamstring Injury Guard</span>
+                <span>Fatigue signs</span>
               </div>
               <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-[#F9F9FB] border border-black/[0.06] text-xs font-semibold text-[#1C1C1E] shadow-2xs">
                 <div className="p-1.5 rounded-lg bg-[#FF4F21]/10 text-[#FF4F21]">
                   <Activity size={16} />
                 </div>
-                <span>Collegiate Benchmarks</span>
+                <span>Coach sharing</span>
               </div>
             </div>
           </div>
@@ -150,7 +150,7 @@ export default function SignupPage() {
                 Create Account
               </h2>
               <p className="text-xs sm:text-sm text-[#636366] mt-1">
-                Start your markerless kinematics sprint analysis.
+                Start tracking your muscles and movement.
               </p>
             </div>
 

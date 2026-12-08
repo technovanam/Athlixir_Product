@@ -7,7 +7,7 @@ import { getOnboardingProfile } from '../../utils/api';
 import { 
   User, Shield, Sliders, Bell, LogOut, Trash2, 
   Activity, AlertCircle, CheckCircle2, Loader2, ArrowLeft, Calendar,
-  ChevronDown, Sparkles, Cpu, Eye, Check, Key, Smartphone, HardDrive,
+  ChevronDown, Sparkles, Eye, Check, Key, Smartphone, HardDrive,
   Flame, Award
 } from 'lucide-react';
 import MobileDatePickerModal from '../../components/ui/MobileDatePickerModal';
@@ -62,7 +62,7 @@ export default function SettingsPage() {
 
   // Form states - Account Tab
   const [fullName, setFullName] = useState('');
-  const [dob, setDob] = useState('2000-01-01');
+  const [dob, setDob] = useState('');
   const [gender, setGender] = useState('Male');
   const [state, setState] = useState('');
   const [city, setCity] = useState('');
@@ -83,10 +83,7 @@ export default function SettingsPage() {
   const [competitionLevel, setCompetitionLevel] = useState('Beginner');
 
   // Form states - AI & Hardware Preferences
-  const [fatigueAlerts, setFatigueAlerts] = useState(true);
-  const [highSpeedMode, setHighSpeedMode] = useState(true);
   const [metricUnits, setMetricUnits] = useState<'metric' | 'imperial'>('metric');
-  const [aiSensitivity, setAiSensitivity] = useState<'Conservative' | 'Balanced' | 'Aggressive'>('Balanced');
 
   useEffect(() => {
     async function loadProfile() {
@@ -171,10 +168,9 @@ export default function SettingsPage() {
   }
 
   const TABS = [
-    { id: 'account' as const, label: 'Athlete Profile', icon: User },
-    { id: 'analysis' as const, label: 'Discipline & Events', icon: Sliders },
-    { id: 'ai_hardware' as const, label: 'AI & Telemetry', icon: Cpu },
-    { id: 'security' as const, label: 'Security & Session', icon: Shield },
+    { id: 'account' as const, label: 'Profile', icon: User },
+    { id: 'analysis' as const, label: 'Events', icon: Sliders },
+    { id: 'security' as const, label: 'Security', icon: Shield },
   ];
 
   const currentDate = new Date().toLocaleDateString('en-US', {
@@ -197,7 +193,7 @@ export default function SettingsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <span className="text-[11px] font-bold tracking-wider text-[#8E8E93] uppercase block">
-            {currentDate} · ATHLETE PREFERENCES & HARDWARE CALIBRATION
+            {currentDate} · ATHLETE PREFERENCES
           </span>
           <h1 className="text-2xl sm:text-3xl font-black text-[#1C1C1E] tracking-tight mt-0.5 flex items-center gap-2">
             Athlete Settings <Sliders size={24} className="text-[#FF4F21]" />
@@ -214,7 +210,7 @@ export default function SettingsPage() {
             <button
               key={tab.id}
               onClick={() => { setActiveTab(tab.id); setSuccess(null); setError(null); }}
-              className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
+              className={`flex-1 shrink-0 min-w-[max-content] flex items-center justify-center gap-2 py-2.5 px-3 sm:px-4 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
                 isActive
                   ? 'bg-[#FF4F21] text-white shadow-xs'
                   : 'text-[#8E8E93] hover:text-[#1C1C1E] hover:bg-black/[0.03]'
@@ -442,90 +438,6 @@ export default function SettingsPage() {
       )}
 
       {/* TAB 3: AI & TELEMETRY */}
-      {activeTab === 'ai_hardware' && (
-        <div className="rounded-[28px] bg-white border border-black/[0.06] p-6 sm:p-8 shadow-xs space-y-6">
-          <div className="flex items-center justify-between border-b border-black/[0.06] pb-4">
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-2xl bg-[#FFF5F2] text-[#FF4F21] flex items-center justify-center font-bold shadow-2xs">
-                <Cpu size={22} />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-[#1C1C1E]">
-                  AI Engine & Telemetry Parameters
-                </h3>
-                <p className="text-xs text-[#8E8E93] font-medium">
-                  Configure real-time joint tracking precision, fatigue alert thresholds, and units.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {/* High Speed Processing */}
-            <div className="flex items-center justify-between p-4.5 rounded-2xl bg-[#F8F8FA] border border-black/[0.04]">
-              <div>
-                <h4 className="text-xs font-bold text-[#1C1C1E]">High-Speed 60fps Joint Interpolation</h4>
-                <p className="text-[11px] text-[#8E8E93] mt-0.5">Applies sub-frame kinetic smoothing for sub-10ms ground contact analysis.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHighSpeedMode(!highSpeedMode)}
-                className={`w-12 h-7 rounded-full transition-colors cursor-pointer p-1 flex items-center ${
-                  highSpeedMode ? 'bg-[#FF4F21] justify-end' : 'bg-black/[0.15] justify-start'
-                }`}
-              >
-                <div className="w-5 h-5 rounded-full bg-white shadow-xs" />
-              </button>
-            </div>
-
-            {/* Fatigue Detection Thresholds */}
-            <div className="flex items-center justify-between p-4.5 rounded-2xl bg-[#F8F8FA] border border-black/[0.04]">
-              <div>
-                <h4 className="text-xs font-bold text-[#1C1C1E]">Kinetic Fatigue Early-Warning Alerts</h4>
-                <p className="text-[11px] text-[#8E8E93] mt-0.5">Triggers warning flags if sprint deceleration asymmetry exceeds 7%.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setFatigueAlerts(!fatigueAlerts)}
-                className={`w-12 h-7 rounded-full transition-colors cursor-pointer p-1 flex items-center ${
-                  fatigueAlerts ? 'bg-[#FF4F21] justify-end' : 'bg-black/[0.15] justify-start'
-                }`}
-              >
-                <div className="w-5 h-5 rounded-full bg-white shadow-xs" />
-              </button>
-            </div>
-
-            {/* AI Sensitivity */}
-            <div className="p-4.5 rounded-2xl bg-[#F8F8FA] border border-black/[0.04] space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold text-[#1C1C1E]">AI Diagnostic Sensitivity</h4>
-                  <p className="text-[11px] text-[#8E8E93] mt-0.5">Controls strictness when rating joint flexion and ground impact mechanics.</p>
-                </div>
-                <span className="text-xs font-black text-[#FF4F21]">{aiSensitivity}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {(['Conservative', 'Balanced', 'Aggressive'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setAiSensitivity(mode)}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
-                      aiSensitivity === mode
-                        ? 'bg-[#FF4F21] text-white shadow-xs'
-                        : 'bg-white border border-black/[0.06] text-[#636366] hover:text-[#1C1C1E]'
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: SECURITY & SESSIONS */}
       {activeTab === 'security' && (
         <div className="rounded-[28px] bg-white border border-black/[0.06] p-6 sm:p-8 shadow-xs space-y-6">
           <div className="flex items-center justify-between border-b border-black/[0.06] pb-4">
@@ -566,28 +478,6 @@ export default function SettingsPage() {
             </div>
 
             {/* Delete Account */}
-            <div className="flex items-center justify-between p-4.5 rounded-2xl bg-red-50/70 border border-red-200/80">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-white border border-red-200 flex items-center justify-center shrink-0 shadow-2xs">
-                  <Trash2 size={18} className="text-red-500" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-red-700">Delete Athlete Profile & Telemetry</h4>
-                  <p className="text-[11px] text-red-600/80 mt-0.5">Permanently erase all historical video scans, metrics, and certified PDF archives.</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
-                    logout();
-                  }
-                }}
-                className="px-4 py-2 bg-white text-red-600 border border-red-200 rounded-full text-xs font-bold hover:bg-red-600 hover:text-white active:scale-95 transition shadow-2xs cursor-pointer"
-              >
-                Delete Account
-              </button>
-            </div>
           </div>
         </div>
       )}

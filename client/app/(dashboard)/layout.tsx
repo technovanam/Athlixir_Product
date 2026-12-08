@@ -85,11 +85,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [pathname, searchParams]);
 
   const athleteName = user?.physicalProfile?.full_name || user?.name || user?.username || 'Athlete';
-  const athleteTier = user?.physicalProfile?.competition_level || user?.classification?.athleteLevel || 'Competitive';
+  const athleteTier = user?.physicalProfile?.competition_level || user?.classification?.athleteLevel || '';
   const athleteInitial = athleteName.charAt(0).toUpperCase();
   const firstName = athleteName.split(' ')[0];
 
-  const isHome = pathname === '/dashboard' && !searchParams?.get('tab');
+  const isHome = pathname === '/dashboard';
   const pageTitle = PAGE_TITLES[pathname ?? ''] ?? 'Athlixir';
 
   const drawerTransition = prefersReducedMotion ? { duration: 0 } : { type: 'spring' as const, stiffness: 320, damping: 32 };
@@ -125,7 +125,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 className="relative h-9 w-9 rounded-full bg-black/[0.04] text-adx-text-secondary flex items-center justify-center active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-adx-accent"
               >
                 <Bell size={16} />
-                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-adx-accent" />
               </Link>
             }
           />
@@ -142,7 +141,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           className="relative h-8 w-8 rounded-full bg-zinc-100 text-zinc-600 flex items-center justify-center hover:bg-zinc-200 transition"
         >
           <Bell size={15} />
-          <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#FF4F21]" />
         </Link>
       </header>
 

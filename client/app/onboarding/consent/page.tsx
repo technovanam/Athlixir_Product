@@ -69,14 +69,14 @@ export default function ConsentStep() {
     {
       checked: aiAnalysisConsent,
       onChange: setAiAnalysisConsent,
-      title: 'AI Sprint Video Analysis',
-      desc: 'I authorize Athlixir to compute kinematic metrics from uploaded sprint videos.',
+      title: 'Sleeve data analysis',
+      desc: 'I allow Athlixir to analyse my muscle (EMG) and movement data from the sleeve, and to use my real sessions to train Athlixir’s own models.',
     },
     {
       checked: dataStorageConsent,
       onChange: setDataStorageConsent,
-      title: 'Encrypted Cloud Storage',
-      desc: 'I authorize secure cloud storage for physiological benchmarks & history.',
+      title: 'Cloud storage',
+      desc: 'I allow Athlixir to store my sessions, raw sensor data and history in its cloud.',
     },
   ];
 

@@ -15,13 +15,11 @@ interface NavLink {
 
 const NAV_LINKS: NavLink[] = [
   { name: "Home", href: "#home" },
-  { name: "About", href: "#about" },
+  { name: "How it works", href: "#how" },
   { name: "Features", href: "#features" },
-  { name: "Anatomy", href: "#anatomy" },
   { name: "Hardware", href: "#hardware" },
-  { name: "Pricing", href: "#pricing" },
+  { name: "Anatomy", href: "#anatomy" },
   { name: "FAQ", href: "#faq" },
-  { name: "Contact", href: "#contact" },
 ];
 
 const Navbar: React.FC = () => {

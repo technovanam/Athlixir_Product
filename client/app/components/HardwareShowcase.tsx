@@ -61,7 +61,7 @@ const HardwareShowcase: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-black/[0.06] bg-white shadow-2xs text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF4F21] mb-4"
             >
               <Cpu size={12} />
-              <span>Athlixir Hardware · Coming Soon</span>
+              <span>Athlixir Hardware</span>
             </motion.div>
 
             <motion.h2
@@ -71,9 +71,9 @@ const HardwareShowcase: React.FC = () => {
               transition={{ duration: 0.5, delay: 0.1 }}
               className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] mb-5"
             >
-              Optional gear for{' '}
+              The gear behind{' '}
               <span className="bg-gradient-to-r from-[#FF4F21] via-[#FF6A3D] to-[#FFA233] bg-clip-text text-transparent">
-                deeper data.
+                your data.
               </span>
             </motion.h2>
 
@@ -84,8 +84,8 @@ const HardwareShowcase: React.FC = () => {
               transition={{ duration: 0.5, delay: 0.2 }}
               className="text-base text-[#636366] leading-relaxed mb-7"
             >
-              Video analysis works with just your phone. The sleeve, insole and pod add on-body sensing for athletes who
-              want more. Rotate each one, open the exploded view and hover a part to see what it is.
+              The sleeve and pod are what Athlixir uses today. The insole is still in development. Rotate each one, open the
+              exploded view and hover a part to see what it is.
             </motion.p>
 
             {/* Product picker */}
