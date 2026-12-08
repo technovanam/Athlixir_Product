@@ -27,6 +27,7 @@ export const BOTTOM_TAB_NAV: NavItem[] = [...PRIMARY_NAV, PROFILE_NAV];
 
 /** Secondary "Training" group — drawer + sidebar (Step 11, 13). */
 export const TRAINING_NAV: NavItem[] = [
+  { name: 'Sleeve', href: '/sleeve', icon: Radio, isActive: (p) => p.startsWith('/sleeve') },
   { name: 'Biomechanics', href: '/biomechanics', icon: Activity },
   { name: 'Muscle', href: '/muscle', icon: Zap, disabled: true },
   { name: 'Injury Risk', href: '/injury-risk', icon: ShieldAlert },
@@ -36,7 +37,6 @@ export const TRAINING_NAV: NavItem[] = [
 
 /** Future-hardware "Lab" group — not built yet, shown disabled (Step 11, 13). */
 export const LAB_NAV: NavItem[] = [
-  { name: 'Sleeve', href: '/sleeve', icon: Radio },
   { name: 'Sensor Lab', href: '/sensor-lab', icon: Cpu, disabled: true },
 ];
 

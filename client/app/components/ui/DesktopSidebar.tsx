@@ -15,6 +15,7 @@ import {
   Bell,
   Settings,
   LogOut,
+  Radio,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -53,6 +54,13 @@ const PRIMARY_SECTION: SidebarItem[] = [
 ];
 
 const ANALYTICS_SECTION: SidebarItem[] = [
+  {
+    name: 'Sleeve',
+    href: '/sleeve',
+    icon: Radio,
+    badge: 'NEW',
+    isActive: (p) => p.startsWith('/sleeve'),
+  },
   {
     name: 'Biomechanics Lab',
     href: '/biomechanics',
