@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ClaudeService } from '../../ai-insights/claude.service';
-import { GeminiService } from '../../ai-insights/gemini.service';
+import { getInternalApiSecret } from '../../../auth/guards/internal-auth.guard';
+import { getSleevePredictUrl } from '../../../core/config/service-urls.config';
 
 export interface TrendPoint {
   date: string;
@@ -20,61 +20,58 @@ export interface TrendPoint {
   anomaly: boolean;
 }
 
-const SYSTEM_PROMPT = `You are the ATHLIXIR Sleeve performance assistant for athletes and coaches.
-Answer ONLY from the JSON session data provided. Rules:
-- Quote the numbers you used (evidence) and the dates or session count.
-- If the data needed is missing, say so plainly. Never invent values.
-- The sleeve has ONE EMG channel per leg (raw sensor units, not calibrated) and an accelerometer (no gyroscope).
-  It cannot measure muscle coordination, co-contraction, joint angles, range of motion or rotation. Say so if asked.
-- "Fatigue" here means fatigue-related EMG signs (median frequency falling), not a direct fatigue measurement.
-- No medical advice, diagnosis or injury prediction. Suggest discussing notable changes with a coach.
-- Keep it short: 3-6 sentences, simple English (many users are not native speakers).`;
-
 @Injectable()
 export class SleeveAssistantService {
   private readonly logger = new Logger(SleeveAssistantService.name);
 
-  constructor(
-    private readonly claude: ClaudeService,
-    private readonly gemini: GeminiService,
-  ) {}
-
+  /**
+   * ATHLIXIR's own assistant model (ai-engine /api/sleeve/assistant).
+   * No external LLM. Falls back to a plain data summary if the engine is down.
+   */
   async answer(
     question: string,
     who: string,
     points: TrendPoint[],
     latest: unknown,
   ) {
-    const real = points.filter((p) => !p.simulated).slice(-15);
-    const context = {
-      athlete: who,
-      today: new Date().toISOString().slice(0, 10),
-      realSessionCount: points.filter((p) => !p.simulated).length,
-      simulatedSessionCount: points.filter((p) => p.simulated).length,
-      sessions: real,
-      latestSessionDetail: latest,
-    };
-    const user = `Question: ${question}\n\nData (JSON):\n${JSON.stringify(context)}`;
-    for (const [name, call] of [
-      ['Claude', () => this.claude.generateCompletion(SYSTEM_PROMPT, user)],
-      [
-        'Gemini',
-        () => this.gemini.generateCompletion(SYSTEM_PROMPT, user, false),
-      ],
-    ] as const) {
-      try {
-        const text = (await call()).trim();
-        if (text)
-          return { answer: text, source: name, sessionsUsed: real.length };
-      } catch (err) {
-        this.logger.warn(`${name} assistant failed: ${(err as Error).message}`);
-      }
+    const real = points.filter((p) => !p.simulated);
+    try {
+      const res = await fetch(
+        getSleevePredictUrl().replace(/\/predict$/, '/assistant'),
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${getInternalApiSecret()}`,
+          },
+          body: JSON.stringify({
+            question,
+            who,
+            points: points.slice(-200),
+            latest,
+          }),
+          signal: AbortSignal.timeout(60_000),
+        },
+      );
+      if (!res.ok) throw new Error(`ai-engine ${res.status}`);
+      const out = (await res.json()) as {
+        answer: string;
+        intent: string;
+        confidence: number;
+        model: string;
+        sessionsUsed: number;
+      };
+      return { ...out, source: out.model };
+    } catch (err) {
+      this.logger.warn(
+        `Sleeve assistant model failed: ${(err as Error).message}`,
+      );
+      return {
+        answer: this.fallback(question, real.slice(-15)),
+        source: 'rules',
+        sessionsUsed: real.length,
+      };
     }
-    return {
-      answer: this.fallback(question, real),
-      source: 'rules',
-      sessionsUsed: real.length,
-    };
   }
 
   /** Data-only summary when no AI provider is reachable. */
