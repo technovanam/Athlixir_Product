@@ -1,0 +1,52 @@
+name: firmware-build
+on:
+  workflow_dispatch:
+  push:
+    paths: ['firmware/**', '.github/workflows/firmware.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install esp32 core
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.0
+          pip install esptool
+      - name: Build LEFT and RIGHT
+        run: |
+          set -e
+          FQBN=esp32:esp32:XIAO_ESP32S3; mkdir -p dist
+          for V in LEFT RIGHT; do
+            mkdir -p build/ATHLIXIR_$V
+            SRC=firmware/xiao_sleeve/xiao_sleeve.ino
+            if [ $V = LEFT ]; then
+              sed -e "s/^#define LEG .*/#define LEG 'L'/" -e "s/^#define SWITCH_MOMENTARY .*/#define SWITCH_MOMENTARY 0/" $SRC > build/ATHLIXIR_$V/ATHLIXIR_$V.ino
+            else
+              sed -e "s/^#define LEG .*/#define LEG 'R'/" -e "s/^#define SWITCH_MOMENTARY .*/#define SWITCH_MOMENTARY 1/" $SRC > build/ATHLIXIR_$V/ATHLIXIR_$V.ino
+            fi
+            arduino-cli compile --fqbn $FQBN --output-dir out_$V build/ATHLIXIR_$V
+            ls out_$V
+            python -m esptool --chip esp32s3 merge_bin -o dist/ATHLIXIR_${V}_full_0x0.bin \
+              0x0 out_$V/ATHLIXIR_$V.ino.bootloader.bin 0x8000 out_$V/ATHLIXIR_$V.ino.partitions.bin \
+              0xe000 $(find ~/.arduino15 -name boot_app0.bin | head -1) 0x10000 out_$V/ATHLIXIR_$V.ino.bin || \
+            (mkdir -p dist && python -m esptool --chip esp32s3 merge_bin -o dist/ATHLIXIR_${V}_full_0x0.bin \
+              0x0 out_$V/ATHLIXIR_$V.ino.bootloader.bin 0x8000 out_$V/ATHLIXIR_$V.ino.partitions.bin \
+              0xe000 $(find ~/.arduino15 -name boot_app0.bin | head -1) 0x10000 out_$V/ATHLIXIR_$V.ino.bin)
+          done
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: athlixir-firmware
+          path: dist/*.bin
+      - name: Publish bins to firmware-bin branch
+        run: |
+          cd dist
+          git init -q -b firmware-bin && git add *.bin
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "firmware ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" firmware-bin
