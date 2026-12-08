@@ -4,6 +4,7 @@ import { SensorSessionsController } from './controllers/sensor-sessions.controll
 import { SensorSessionsService } from './services/sensor-sessions.service';
 import { SleeveCoachService } from './services/sleeve-coach.service';
 import { SleeveAssistantService } from './services/sleeve-assistant.service';
+import { DataCleanupService } from './services/data-cleanup.service';
 
 @Module({
   imports: [FirebaseModule],
@@ -12,6 +13,7 @@ import { SleeveAssistantService } from './services/sleeve-assistant.service';
     SensorSessionsService,
     SleeveCoachService,
     SleeveAssistantService,
+    DataCleanupService,
   ],
   exports: [SensorSessionsService],
 })
