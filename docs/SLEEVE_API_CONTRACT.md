@@ -194,7 +194,7 @@ Storage when a bucket is configured, for future model training. Reads: owner onl
   athlete picked. Training needs ≥ 20 real sessions and ≥ 2 activities with ≥ 3 sessions each.
   Accuracy is measured with leave-sessions-out cross-validation and stored with the model.
 - `GET /api/sensor-sessions/ml/status` → `{ realSessions, minSessions, model | null }`
-- `POST /api/sensor-sessions/ml/train` → admin only (`users/{uid}.role == "admin"`). The server sends all
+- `POST /api/sensor-sessions/ml/train` → admin only (a document `ml_admins/{uid}` exists; backend-only collection, so athletes cannot self-promote). The server sends all
   feature rows to ai-engine `POST /api/sleeve/train` and stores the model in `ml_models/sleeve_activity`.
   The server sends the model with every predict call, and the response gets
   `ml: { predicted_activity, probability, probs, cv_session_accuracy, matches_label }`, or `null` when no model is trained.

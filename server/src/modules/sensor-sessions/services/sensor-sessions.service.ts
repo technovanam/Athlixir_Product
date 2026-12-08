@@ -25,6 +25,8 @@ export const SENSOR_FEATURES_COLLECTION = 'sensor_features';
 export const ML_MODELS_COLLECTION = 'ml_models';
 export const ACTIVITY_MODEL_DOC = 'sleeve_activity';
 export const ML_MIN_SESSIONS = 20;
+/** Backend-only allow-list of uids that may train models (create in console). */
+export const ML_ADMINS_COLLECTION = 'ml_admins';
 const ATHLETE_PROFILES_COLLECTION = 'athlete_profiles';
 
 type Requester = { uid: string };
@@ -275,8 +277,10 @@ export class SensorSessionsService {
 
   /** Admin only: train the activity model on all real, consented sessions. */
   async train(uid: string) {
-    const user = await this.db.collection('users').doc(uid).get();
-    if ((user.data() as { role?: string } | undefined)?.role !== 'admin') {
+    // Backend-only allow-list. Not users/{uid}.role: Firestore rules let a
+    // user update their own users doc, so they could self-promote.
+    const admin = await this.db.collection(ML_ADMINS_COLLECTION).doc(uid).get();
+    if (!admin.exists) {
       throw new ForbiddenException('Only an admin can train the model.');
     }
     const snap = await this.db.collection(SENSOR_FEATURES_COLLECTION).get();
