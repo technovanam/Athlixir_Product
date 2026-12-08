@@ -23,9 +23,12 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 COPY requirements.txt ./
 
 # Install dependencies with BuildKit cache mount and clean up caches
+# A failed install must fail the build (the old "|| true" hid it and shipped
+# an image without uvicorn).
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --system -r requirements.txt && \
-    find /usr/local/lib/python3.10/site-packages -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true && \
+    python -c "import uvicorn, fastapi, numpy, scipy" && \
+    (find /usr/local/lib/python3.10/site-packages -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true) && \
     rm -rf /tmp/* /bin/uv
 
 # Copy source code files
