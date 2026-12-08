@@ -32,8 +32,8 @@ module.exports = {
         },
       },
       fontFamily: {
-        sans: ["'Mazzard'", "sans-serif"],
-        poppins: ["'Mazzard'", "sans-serif"],
+        sans: ["'Poppins'", "'Mazzard'", "sans-serif"],
+        poppins: ["'Poppins'", "'Mazzard'", "sans-serif"],
         agale: ["'Agale DEMO'", "'Mazzard'", "sans-serif"],
       },
     },
