@@ -18,12 +18,21 @@ describe('SensorSessionsService', () => {
   function build(opts: {
     sessionDoc?: Record<string, unknown> | null;
     consent?: boolean;
+    role?: string;
   }) {
     const set = jest.fn().mockResolvedValue(undefined);
     const del = jest.fn().mockResolvedValue(undefined);
     const firestore = {
       collection: jest.fn((name: string) => ({
         doc: jest.fn((id?: string) => {
+          if (name === 'users') {
+            return {
+              get: jest.fn().mockResolvedValue({
+                exists: true,
+                data: () => ({ role: opts.role ?? 'user' }),
+              }),
+            };
+          }
           if (name === 'athlete_profiles') {
             return {
               get: jest.fn().mockResolvedValue({
@@ -133,6 +142,21 @@ describe('SensorSessionsService', () => {
     await expect(service.create(OWNER, body)).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('only an admin can train the ML model', async () => {
+    const { service } = build({ role: 'user' });
+    await expect(service.train(OWNER)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('does not keep ML features in the stored result', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ model: 'rule-based-v0', features: [[1]] }),
+    });
+    const { service } = build({ consent: true });
+    const res = await service.create(OWNER, dto());
+    expect(res.result).not.toHaveProperty('features');
   });
 
   it('rejects malformed accelerometer rows', async () => {

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -15,7 +16,15 @@ import {
   SleeveLegDto,
 } from '../dto/create-sensor-session.dto';
 
+import { computeBaseline, ResultLike } from './baseline';
+
 export const SENSOR_SESSIONS_COLLECTION = 'sensor_sessions';
+/** Backend-only: per-window ML features of real sessions (training data). */
+export const SENSOR_FEATURES_COLLECTION = 'sensor_features';
+/** Backend-only: trained models. */
+export const ML_MODELS_COLLECTION = 'ml_models';
+export const ACTIVITY_MODEL_DOC = 'sleeve_activity';
+export const ML_MIN_SESSIONS = 20;
 const ATHLETE_PROFILES_COLLECTION = 'athlete_profiles';
 
 type Requester = { uid: string };
@@ -72,8 +81,27 @@ export class SensorSessionsService {
     }
   }
 
+  private trainUrl(): string {
+    return getSleevePredictUrl().replace(/\/predict$/, '/train');
+  }
+
+  private async loadModel(): Promise<Record<string, unknown> | null> {
+    try {
+      const doc = await this.db
+        .collection(ML_MODELS_COLLECTION)
+        .doc(ACTIVITY_MODEL_DOC)
+        .get();
+      const data = doc.exists ? (doc.data() as { model?: unknown }) : null;
+      return (data?.model as Record<string, unknown>) ?? null;
+    } catch (err) {
+      this.logger.warn(`Model load failed: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
   private async callPredict(
     dto: CreateSensorSessionDto,
+    model: Record<string, unknown> | null,
   ): Promise<Record<string, unknown>> {
     const secret = getInternalApiSecret();
     if (!secret) throw new Error('INTERNAL_API_SECRET is not configured');
@@ -83,7 +111,7 @@ export class SensorSessionsService {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${secret}`,
       },
-      body: JSON.stringify(dto),
+      body: JSON.stringify({ ...dto, model }),
       // Render free instances can take ~60 s to wake up.
       signal: AbortSignal.timeout(90_000),
     });
@@ -132,7 +160,19 @@ export class SensorSessionsService {
     let result: Record<string, unknown> | null = null;
     let error: string | null = null;
     try {
-      result = await this.callPredict(dto);
+      result = await this.callPredict(dto, await this.loadModel());
+      const features = result.features as number[][] | undefined;
+      delete result.features;
+      if (!dto.simulated && features?.length) {
+        await this.db.collection(SENSOR_FEATURES_COLLECTION).doc(ref.id).set({
+          userId: uid,
+          sessionId: ref.id,
+          activity: dto.activity,
+          features,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      result.baseline = await this.baselineFor(uid, dto, result);
     } catch (err) {
       status = 'ANALYSIS_FAILED';
       error =
@@ -157,6 +197,116 @@ export class SensorSessionsService {
     };
     await ref.set(record);
     return { id: ref.id, ...record };
+  }
+
+  /** Compare with this athlete's own earlier real sessions (same activity). */
+  private async baselineFor(
+    uid: string,
+    dto: CreateSensorSessionDto,
+    result: Record<string, unknown>,
+  ) {
+    if (dto.simulated) return null;
+    try {
+      const snap = await this.db
+        .collection(SENSOR_SESSIONS_COLLECTION)
+        .where('userId', '==', uid)
+        .get();
+      const history = snap.docs
+        .map(
+          (d) =>
+            d.data() as {
+              activity?: string;
+              simulated?: boolean;
+              status?: string;
+              createdAt?: string;
+              result?: ResultLike | null;
+            },
+        )
+        .filter(
+          (d) =>
+            d.activity === dto.activity &&
+            !d.simulated &&
+            d.status === 'COMPLETED' &&
+            d.result,
+        )
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .map((d) => d.result as ResultLike);
+      return computeBaseline(result, history);
+    } catch (err) {
+      this.logger.warn(`Baseline failed: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  async mlStatus() {
+    const [modelDoc, featSnap] = await Promise.all([
+      this.db.collection(ML_MODELS_COLLECTION).doc(ACTIVITY_MODEL_DOC).get(),
+      this.db.collection(SENSOR_FEATURES_COLLECTION).count().get(),
+    ]);
+    const model = modelDoc.exists
+      ? (
+          modelDoc.data() as {
+            model?: {
+              classes?: string[];
+              cv_session_accuracy?: number;
+              cv_per_class?: Record<string, number | null>;
+              n_sessions?: number;
+              trained_at?: string;
+              version?: number;
+            };
+          }
+        ).model
+      : undefined;
+    return {
+      realSessions: featSnap.data().count,
+      minSessions: ML_MIN_SESSIONS,
+      model: model
+        ? {
+            version: model.version ?? null,
+            classes: model.classes ?? [],
+            cvSessionAccuracy: model.cv_session_accuracy ?? null,
+            cvPerClass: model.cv_per_class ?? {},
+            trainedOnSessions: model.n_sessions ?? null,
+            trainedAt: model.trained_at ?? null,
+          }
+        : null,
+    };
+  }
+
+  /** Admin only: train the activity model on all real, consented sessions. */
+  async train(uid: string) {
+    const user = await this.db.collection('users').doc(uid).get();
+    if ((user.data() as { role?: string } | undefined)?.role !== 'admin') {
+      throw new ForbiddenException('Only an admin can train the model.');
+    }
+    const snap = await this.db.collection(SENSOR_FEATURES_COLLECTION).get();
+    const samples = snap.docs.map((d) => {
+      const f = d.data() as { activity: string; features: number[][] };
+      return { sessionId: d.id, activity: f.activity, features: f.features };
+    });
+    const secret = getInternalApiSecret();
+    const res = await fetch(this.trainUrl(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${secret}`,
+      },
+      body: JSON.stringify({ samples }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { detail?: string };
+      throw new HttpException(
+        body.detail || `Training failed (${res.status})`,
+        res.status === 422 ? 422 : 502,
+      );
+    }
+    const model = (await res.json()) as Record<string, unknown>;
+    await this.db
+      .collection(ML_MODELS_COLLECTION)
+      .doc(ACTIVITY_MODEL_DOC)
+      .set({ model, trainedBy: uid, updatedAt: new Date().toISOString() });
+    return this.mlStatus();
   }
 
   async list(uid: string) {
@@ -228,6 +378,7 @@ export class SensorSessionsService {
       }
     }
     await this.db.collection(SENSOR_SESSIONS_COLLECTION).doc(id).delete();
+    await this.db.collection(SENSOR_FEATURES_COLLECTION).doc(id).delete();
     return { id, deleted: true };
   }
 }

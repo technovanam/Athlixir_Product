@@ -71,6 +71,44 @@ class TestSleeveMetrics(unittest.TestCase):
         self.assertEqual(prev["fs"], 10)
 
 
+def _sim(activity, seed):
+    """Pipeline test data only - NOT a claim about real-world accuracy."""
+    from app.sleeve.simulator import simulate_leg
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    p = {"running": (85, 8.0, 1.0), "walking": (55, 2.6, 0.5), "jumps": (30, 14.0, 1.4)}[activity]
+    cad = p[0] * rng.uniform(0.9, 1.1)
+    leg = simulate_leg(12, cadence_spm_leg=cad, impact_g=p[1] * rng.uniform(0.85, 1.15),
+                       emg_gain=p[2], seed=seed)
+    return {"activity": activity, "legs": {"L": leg}}
+
+
+class TestSleeveModel(unittest.TestCase):
+    def test_train_and_predict_pipeline(self):
+        from app.sleeve.features import FEATURE_NAMES, session_features
+        from app.sleeve.model import predict, train
+        samples = []
+        for i, act in enumerate(["running", "walking", "jumps"] * 8):
+            sess = _sim(act, i)
+            f = session_features(sess)
+            self.assertEqual(len(f[0]), len(FEATURE_NAMES))
+            samples.append({"sessionId": str(i), "activity": act, "features": f})
+        model = train(samples)
+        self.assertEqual(model["classes"], ["jumps", "running", "walking"])
+        self.assertGreaterEqual(model["cv_session_accuracy"], 0.8)
+        out = predict(model, session_features(_sim("walking", 999)))
+        self.assertEqual(out["predicted_activity"], "walking")
+
+    def test_too_little_data_refused(self):
+        from app.sleeve.model import TrainingError, train
+        with self.assertRaises(TrainingError):
+            train([{"sessionId": "1", "activity": "running", "features": [[0.0] * 10]}])
+
+    def test_predict_ignores_wrong_model(self):
+        from app.sleeve.model import predict
+        self.assertIsNone(predict({"kind": "other"}, [[0.0] * 10]))
+
+
 class TestSleeveEndpoint(unittest.TestCase):
     def setUp(self):
         os.environ["INTERNAL_API_SECRET"] = "test-secret"
@@ -94,6 +132,13 @@ class TestSleeveEndpoint(unittest.TestCase):
         )
         self.assertEqual(r.status_code, 200, r.text)
         self.assertIn("symmetry", r.json())
+        self.assertTrue(r.json()["features"])
+        self.assertIsNone(r.json()["ml"])
+
+    def test_train_endpoint_refuses_small_data(self):
+        r = self.client.post("/api/sleeve/train", json={"samples": []},
+                             headers={"Authorization": "Bearer test-secret"})
+        self.assertEqual(r.status_code, 422)
 
     def test_rejects_no_legs(self):
         body = simulate_session(duration_s=5)

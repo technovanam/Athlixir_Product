@@ -40,6 +40,19 @@ export class SensorSessionsController {
     return this.service.list(user.uid);
   }
 
+  @Get('ml/status')
+  @ApiOperation({ summary: 'Activity ML model status and training data count' })
+  mlStatus() {
+    return this.service.mlStatus();
+  }
+
+  @Post('ml/train')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @ApiOperation({ summary: 'Admin: train the activity model on real sessions' })
+  train(@CurrentUser() user: DecodedIdToken) {
+    return this.service.train(user.uid);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get one sleeve session (owner only)' })
   get(@CurrentUser() user: DecodedIdToken, @Param('id') id: string) {

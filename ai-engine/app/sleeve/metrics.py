@@ -224,12 +224,13 @@ def analyze_session(payload: dict[str, Any]) -> dict[str, Any]:
             "peak_impact_g": ("acc", "peak_impact_g"),
             "mean_impact_g": ("acc", "mean_impact_g"),
         }
+        labels = {"rms_mean": "Muscle activity", "steps": "Step count", "peak_impact_g": "Peak impact"}
         for key, (grp, field) in pairs.items():
             lv = legs_out["L"][grp].get(field)
             rv = legs_out["R"][grp].get(field)
             si = _si(lv, rv)
             symmetry[key] = {"L": lv, "R": rv, "si_pct": _r(si, 1)}
-            if si is None:
+            if si is None or key not in labels:
                 continue
             if si > SI_WARNING_PCT:
                 level = "warning"
@@ -241,19 +242,20 @@ def analyze_session(payload: dict[str, Any]) -> dict[str, Any]:
             alerts.append({
                 "level": level,
                 "code": f"LR_DIFF_{key.upper()}",
-                "message": f"{key.replace('_', ' ')}: {side} is {si:.0f}% higher than the other leg. "
-                           "Training note only - re-check electrode placement and repeat before acting on it.",
+                "message": f"{labels[key]}: {side} leg is {si:.0f}% higher than the other. "
+                           "Training note only - check electrode placement and repeat before acting on it.",
             })
     else:
         notes.append("Only one leg recorded - no L/R symmetry.")
 
-    for leg, d in legs_out.items():
-        if d["emg"].get("fatigue_trend") == "dropping":
-            alerts.append({
-                "level": "info",
-                "code": "EMG_MDF_DROP",
-                "message": f"{leg}: EMG median frequency dropped during the session (a common sign of muscle fatigue).",
-            })
+    dropping = [leg for leg, d in legs_out.items() if d["emg"].get("fatigue_trend") == "dropping"]
+    if dropping:
+        who = "Both legs" if len(dropping) == 2 else ("Left leg" if dropping[0] == "L" else "Right leg")
+        alerts.append({
+            "level": "info",
+            "code": "EMG_MDF_DROP",
+            "message": f"{who}: muscle signal frequency dropped during the session (a common sign of muscle fatigue).",
+        })
 
     combined: dict[str, Any] = {}
     cads = [legs_out[l]["acc"].get("cadence_spm") for l in legs_out]

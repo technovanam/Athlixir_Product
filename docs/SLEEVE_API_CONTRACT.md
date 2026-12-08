@@ -185,9 +185,26 @@ Storage when a bucket is configured, for future model training. Reads: owner onl
 
 ---
 
-## 5. What Phase 1 does NOT do
+## 5. ML (activity model + personal baseline)
 
-- No trained ML model, no injury prediction, no accuracy numbers.
+- **Features:** ai-engine cuts each leg into 2 s windows (1 s hop) with 10 features
+  (`app/sleeve/features.py`). The predict response includes `features`. The server removes them from
+  the session and, for **real** sessions only, saves them in `sensor_features/{sessionId}` (backend-only).
+- **Activity model:** a numpy softmax classifier (`app/sleeve/model.py`), labelled by the activity the
+  athlete picked. Training needs ≥ 20 real sessions and ≥ 2 activities with ≥ 3 sessions each.
+  Accuracy is measured with leave-sessions-out cross-validation and stored with the model.
+- `GET /api/sensor-sessions/ml/status` → `{ realSessions, minSessions, model | null }`
+- `POST /api/sensor-sessions/ml/train` → admin only (`users/{uid}.role == "admin"`). The server sends all
+  feature rows to ai-engine `POST /api/sleeve/train` and stores the model in `ml_models/sleeve_activity`.
+  The server sends the model with every predict call, and the response gets
+  `ml: { predicted_activity, probability, probs, cv_session_accuracy, matches_label }`, or `null` when no model is trained.
+- **Personal baseline:** `result.baseline` compares the session with the athlete's own last ≤ 10 real
+  sessions of the same activity (needs 3). `direction` is higher / lower / usual (|z| > 1.5).
+  It uses no population norms and has no medical meaning.
+
+## 6. What this phase does NOT do
+
+- No injury prediction. No model accuracy is shown until a model is trained on real sessions.
 - No co-contraction / activation order (one EMG channel per leg).
 - No rotation / angular velocity (ADXL375 has no gyro).
 - No PDF reports (Phase 2).
