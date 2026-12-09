@@ -110,9 +110,33 @@ export class SensorSessionsService {
     }
   }
 
+  /** Fire-and-forget ping so the analysis service is awake before the upload. */
+  warmup() {
+    const url = getSleevePredictUrl().replace(/\/api\/sleeve\/predict$/, '/health');
+    void fetch(url, { signal: AbortSignal.timeout(120_000) }).catch(() => undefined);
+    return { ok: true };
+  }
+
+  /** Predict with one retry: a sleeping free instance often fails the first call. */
   private async callPredict(
     dto: CreateSensorSessionDto,
     model: Record<string, unknown> | null,
+  ): Promise<Record<string, unknown>> {
+    try {
+      return await this.callPredictOnce(dto, model, 90_000);
+    } catch (err) {
+      const msg = (err as Error).message || '';
+      if (/ai-engine 4\d\d/.test(msg) || /INTERNAL_API_SECRET/.test(msg)) throw err;
+      this.logger.warn(`Sleeve predict attempt 1 failed (${msg}); retrying`);
+      await new Promise((r) => setTimeout(r, 3_000));
+      return this.callPredictOnce(dto, model, 120_000);
+    }
+  }
+
+  private async callPredictOnce(
+    dto: CreateSensorSessionDto,
+    model: Record<string, unknown> | null,
+    timeoutMs: number,
   ): Promise<Record<string, unknown>> {
     const secret = getInternalApiSecret();
     if (!secret) throw new Error('INTERNAL_API_SECRET is not configured');
@@ -123,8 +147,8 @@ export class SensorSessionsService {
         Authorization: `Bearer ${secret}`,
       },
       body: JSON.stringify({ ...dto, model }),
-      // Render free instances can take ~60 s to wake up.
-      signal: AbortSignal.timeout(90_000),
+      // Render free instances can take ~60-120 s to wake up.
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) {
       const text = await res.text();

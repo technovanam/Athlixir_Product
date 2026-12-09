@@ -32,6 +32,12 @@ export class SensorSessionsController {
     private readonly coach: SleeveCoachService,
   ) {}
 
+  @Get('warmup')
+  @ApiOperation({ summary: 'Wake the analysis service before an upload (free hosting sleeps)' })
+  warmup() {
+    return this.service.warmup();
+  }
+
   @Get('trends')
   @ApiOperation({ summary: 'One point per session for progress charts' })
   trends(
