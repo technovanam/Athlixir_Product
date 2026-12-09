@@ -32,6 +32,10 @@ export interface SleeveSource {
 
 const noop = () => undefined;
 
+export function webSerialSupport(): boolean {
+  return typeof navigator !== 'undefined' && !!(navigator as Navigator & { serial?: unknown }).serial;
+}
+
 export function webBluetoothSupport(): { ok: boolean; reason?: string } {
   if (typeof window === 'undefined') return { ok: false, reason: 'Not in a browser.' };
   if (!window.isSecureContext) return { ok: false, reason: 'Needs HTTPS.' };
@@ -216,5 +220,132 @@ export class SimSleeveSource implements SleeveSource {
   disconnect() {
     void this.stop();
     this.onDisconnect();
+  }
+}
+
+
+/**
+ * Wired mode: the pod plugged into this computer by USB-C (Web Serial,
+ * Chrome/Edge on a laptop). Firmware >= 1.1.0 sends the same packets as
+ * BLE, framed as A5 5A <type> <len> <payload> <xor>. type 1 = data, 2 = status.
+ */
+export class SerialSleeveSource implements SleeveSource {
+  simulated = false;
+  onPacket: SleeveSource['onPacket'] = noop;
+  onStatus: SleeveSource['onStatus'] = noop;
+  onDisconnect: SleeveSource['onDisconnect'] = noop;
+  private reader?: ReadableStreamDefaultReader<Uint8Array>;
+  private closed = false;
+  private buf = new Uint8Array(0);
+  private gotStatus?: (s: SleeveStatus) => void;
+  private firstLeg?: (l: Leg) => void;
+
+  private constructor(public leg: Leg, public name: string, private port: SleeveSerialPort) {}
+
+  /** Must be called from a user tap (browser rule). */
+  static async connect(leg: Leg): Promise<SerialSleeveSource> {
+    const serial = (navigator as Navigator & { serial?: SleeveSerial }).serial;
+    if (!serial) throw new Error('USB mode needs Chrome or Edge on a laptop/PC.');
+    const port = await serial.requestPort({ filters: [{ usbVendorId: 0x303a }] });
+    await port.open({ baudRate: 115200 });
+    const src = new SerialSleeveSource(leg, `ATHLIXIR-${leg} (USB)`, port);
+    src.readLoop();
+    const status = await src.askStatus();
+    if (!status) {
+      await src.close();
+      throw new Error('No reply from the pod over USB. Flash firmware 1.1.0 or newer, close Arduino IDE / other tabs, then try again.');
+    }
+    return src;
+  }
+
+  private async askStatus(): Promise<SleeveStatus | null> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const p = new Promise<SleeveStatus>((res) => { this.gotStatus = res; });
+      await this.send('I');
+      const s = await Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 1200))]);
+      if (s) return s;
+    }
+    return null;
+  }
+
+  private async send(cmd: string) {
+    const w = this.port.writable?.getWriter();
+    if (!w) return;
+    try { await w.write(new TextEncoder().encode(cmd)); } finally { w.releaseLock(); }
+  }
+
+  private handleFrame(type: number, payload: Uint8Array) {
+    const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+    if (type === 1) {
+      const p = parsePacket(view);
+      if (!p) return;
+      if (this.firstLeg) { this.firstLeg(p.leg); this.firstLeg = undefined; }
+      if (p.leg !== this.leg) return;
+      this.onPacket(p, performance.now());
+    } else if (type === 2) {
+      const s = parseStatus(view);
+      if (!s) return;
+      if (s.simulated) { this.simulated = true; if (!/SIM/.test(this.name)) this.name = `ATHLIXIR-${this.leg}-SIM (USB)`; }
+      this.gotStatus?.(s);
+      this.gotStatus = undefined;
+      this.onStatus(s);
+    }
+  }
+
+  private parse(chunk: Uint8Array) {
+    const b = new Uint8Array(this.buf.length + chunk.length);
+    b.set(this.buf); b.set(chunk, this.buf.length);
+    let i = 0;
+    while (i + 5 <= b.length) {
+      if (b[i] !== 0xa5 || b[i + 1] !== 0x5a) { i++; continue; }  // skip text log lines
+      const type = b[i + 2], n = b[i + 3];
+      if (i + 5 + n > b.length) break;                           // wait for the rest
+      const payload = b.subarray(i + 4, i + 4 + n);
+      let x = 0; for (let k = 0; k < n; k++) x ^= payload[k];
+      if (x === b[i + 4 + n] && (type === 1 || type === 2)) { this.handleFrame(type, payload.slice()); i += 5 + n; }
+      else i++;
+    }
+    this.buf = b.slice(i);
+  }
+
+  private async readLoop() {
+    try {
+      while (!this.closed && this.port.readable) {
+        this.reader = this.port.readable.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await this.reader.read();
+            if (done) break;
+            if (value) this.parse(value);
+          }
+        } finally { this.reader.releaseLock(); }
+      }
+    } catch { /* unplugged */ }
+    if (!this.closed) { this.closed = true; this.onDisconnect(); try { await this.port.close(); } catch { /* */ } }
+  }
+
+  async start() {
+    const legP = new Promise<Leg>((res) => { this.firstLeg = res; });
+    await this.send('S');
+    const got = await Promise.race([legP, new Promise<null>((r) => setTimeout(() => r(null), 2000))]);
+    if (got === null) throw new Error('Pod connected by USB but sent no data.');
+    if (got !== this.leg) {
+      this.disconnect();
+      throw new Error(`This is the ${got === 'L' ? 'LEFT' : 'RIGHT'} pod. Use "USB" under ${got === 'L' ? 'Left' : 'Right'} leg.`);
+    }
+  }
+
+  async stop() { try { await this.send('X'); } catch { /* unplugged */ } }
+
+  private async close() {
+    if (this.closed) return;
+    this.closed = true;
+    try { await this.send('X'); } catch { /* */ }
+    try { await this.reader?.cancel(); } catch { /* */ }
+    try { await this.port.close(); } catch { /* */ }
+  }
+
+  disconnect() {
+    void this.close().then(() => this.onDisconnect());
   }
 }

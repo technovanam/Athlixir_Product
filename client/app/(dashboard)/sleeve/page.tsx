@@ -7,11 +7,12 @@ import { Area, AreaChart, CartesianGrid, YAxis } from 'recharts';
 import {
   Bluetooth, BluetoothOff, Square, UploadCloud, Trash2, ChevronRight, Loader2,
   CheckCircle2, AlertCircle, Brain, Activity,
+  Usb,
 } from 'lucide-react';
 import { api } from '../../context/AuthContext';
 import { unwrapApiData } from '../../utils/api';
 import { Leg, MAX_SESSION_SEC, SleeveStatus } from '../../lib/sleeve/protocol';
-import { BleSleeveSource, SimSleeveSource, SleeveSource, webBluetoothSupport } from '../../lib/sleeve/sources';
+import { BleSleeveSource, SerialSleeveSource, SimSleeveSource, SleeveSource, webBluetoothSupport, webSerialSupport } from '../../lib/sleeve/sources';
 import { SleeveRecorder } from '../../lib/sleeve/recorder';
 import SleeveHero from './components/SleeveHero';
 import SleeveResultView, {
@@ -70,6 +71,8 @@ export default function SleevePage() {
   const packetCount = useRef<Record<Leg, number>>({ L: 0, R: 0 });
 
   useEffect(() => setSupport(webBluetoothSupport()), []);
+  const [usbOk, setUsbOk] = useState(false);
+  useEffect(() => setUsbOk(webSerialSupport()), []);
 
   const loadSessions = useCallback(async () => {
     try {
@@ -127,14 +130,19 @@ export default function SleevePage() {
     setLegsUi((u) => ({ ...u, [leg]: { name: src.name, status: u[leg]?.status ?? null, rate: 0 } }));
   };
 
-  const connect = async (leg: Leg) => {
+  const connect = async (leg: Leg, usb = false) => {
     setError(null);
     setConnecting(leg);
     try {
       sources.current[leg]?.disconnect();
-      const src = demo ? new SimSleeveSource(leg) : await BleSleeveSource.connect(leg);
+      const src = demo ? new SimSleeveSource(leg) : usb ? await SerialSleeveSource.connect(leg) : await BleSleeveSource.connect(leg);
       attach(src);
-      await src.start();
+      try {
+        await src.start();
+      } catch (err) {
+        src.disconnect();
+        throw err;
+      }
     } catch (e) {
       const msg = (e as Error)?.message || String(e);
       if (!/cancel/i.test(msg)) setError(`Could not connect ${leg === 'L' ? 'left' : 'right'}: ${msg}`);
@@ -266,6 +274,15 @@ export default function SleevePage() {
                   </motion.button>
                 )}
               </AnimatePresence>
+              {!ui && !demo && usbOk && (
+                <button
+                  onClick={() => connect(leg, true)}
+                  disabled={connecting !== null || phase !== 'idle'}
+                  className="mt-2 w-full min-h-[40px] rounded-full text-xs font-semibold text-[#FF4F21] bg-[#FF4F21]/10 disabled:opacity-40 flex items-center justify-center gap-2"
+                >
+                  <Usb size={14} /> USB cable
+                </button>
+              )}
             </motion.div>
           );
         })}
