@@ -75,6 +75,10 @@ export default function SleevePage() {
     ? { ok: true }
     : { ok: false, reason: 'Wired mode needs Chrome or Edge on a laptop/PC (Web Serial). Phones and Safari cannot read USB.' }), []);
 
+  // Free hosting sleeps: wake the analysis service as soon as this page opens.
+  useEffect(() => { api.get('/sensor-sessions/warmup').catch(() => undefined); }, []);
+  const lastBody = useRef<Record<string, unknown> | null>(null);
+
   const loadSessions = useCallback(async () => {
     try {
       const res = await api.get('/sensor-sessions');
@@ -177,6 +181,7 @@ export default function SleevePage() {
         ...(notes.trim() ? { notes: notes.trim().slice(0, 500) } : {}),
       };
       if (Object.keys(body.legs).length === 0) throw new Error('Recording too short — record at least a few seconds.');
+      lastBody.current = body;
       const saved = unwrapApiData<{ id: string; result: SleeveResult | null; status: string }>(await api.post('/sensor-sessions', body));
       setResult(saved);
       setPhase('idle');
@@ -189,6 +194,25 @@ export default function SleevePage() {
       const msg = err.response?.data?.message || err.message || 'Upload failed';
       setError(err.response?.status === 403 ? `${msg} Go to Profile → consent.` : msg);
       setPhase('review');
+    }
+  };
+
+  /** Analysis failed (service asleep): delete the failed record and send the same recording again. */
+  const retryAnalysis = async () => {
+    const body = lastBody.current;
+    const failedId = (result as { id?: string } | null)?.id;
+    if (!body) return;
+    setPhase('uploading');
+    setError(null);
+    try {
+      const saved = unwrapApiData<{ id: string; result: SleeveResult | null; status: string }>(await api.post('/sensor-sessions', body));
+      if (failedId && saved.status !== 'ANALYSIS_FAILED') await api.delete(`/sensor-sessions/${failedId}`).catch(() => undefined);
+      setResult(saved);
+      void loadSessions();
+    } catch (e: unknown) {
+      setError((e as Error)?.message || 'Retry failed');
+    } finally {
+      setPhase('idle');
     }
   };
 
@@ -413,7 +437,14 @@ export default function SleevePage() {
           {result.result ? (
             <SleeveResultView result={result.result} />
           ) : (
-            <p className="text-sm text-orange-800 bg-orange-50 rounded-2xl px-4 py-3">Saved, but the analysis failed ({result.status}). Try again later.</p>
+            <div className="text-sm text-orange-800 bg-orange-50 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3">
+              <span>The analysis service was waking up, so this recording was saved without results.</span>
+              {lastBody.current && (
+                <button onClick={retryAnalysis} disabled={phase === 'uploading'} className="rounded-full bg-[#FF4F21] text-white text-xs font-semibold px-4 py-2 disabled:opacity-50">
+                  {phase === 'uploading' ? 'Analysing…' : 'Analyse again'}
+                </button>
+              )}
+            </div>
           )}
         </motion.section>
       )}
