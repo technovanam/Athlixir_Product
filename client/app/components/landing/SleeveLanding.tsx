@@ -5,8 +5,8 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
-  Radio, Bluetooth, BarChart3, Activity, Zap, Scale, Gauge, Brain, Users, FileDown,
-  ShieldCheck, ChevronDown, ArrowRight, Smartphone,
+  Radio, Usb, BarChart3, Activity, Zap, Scale, Gauge, Brain, Users, FileDown,
+  ShieldCheck, ChevronDown, ArrowRight, Laptop,
 } from 'lucide-react';
 
 const GearModel = dynamic(() => import('../gear/GearModel'), { ssr: false });
@@ -33,7 +33,7 @@ export function LandingHero() {
             <span className="bg-gradient-to-r from-[#FF4F21] via-[#FF6A3D] to-[#FFA233] bg-clip-text text-transparent">really work.</span>
           </motion.h1>
           <motion.p {...up(0.1)} className="text-base sm:text-lg text-[#636366] max-w-xl mx-auto lg:mx-0">
-            The Athlixir sleeve reads muscle activity and impact on both legs while you train. Your phone shows the results:
+            The Athlixir sleeve reads muscle activity and impact on both legs while you train. Your laptop shows the results:
             left vs right balance, fatigue signs, cadence and consistency.
           </motion.p>
           <motion.div {...up(0.15)} className="flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
@@ -45,7 +45,7 @@ export function LandingHero() {
             </Link>
           </motion.div>
           <motion.p {...up(0.2)} className="text-xs text-[#8E8E93] flex items-center gap-1.5 justify-center lg:justify-start">
-            <Smartphone size={13} /> Works in Chrome on Android. No app to install.
+            <Laptop size={13} /> Plug the pods into a laptop by USB. Works in Chrome or Edge. No app to install.
           </motion.p>
         </div>
         <motion.div
@@ -63,7 +63,7 @@ export function LandingHero() {
 }
 
 const STEPS = [
-  { icon: Bluetooth, title: 'Connect', text: 'Switch on both sleeves and tap Connect L and Connect R on your phone.' },
+  { icon: Usb, title: 'Connect', text: 'Plug both pods into your laptop by USB and click USB L and USB R.' },
   { icon: Radio, title: 'Record', text: 'Run, walk, jump or do drills. Watch the live signal. Up to 2 minutes per session.' },
   { icon: BarChart3, title: 'See results', text: 'Save, and the results come back in seconds, with charts and notes you can share with your coach.' },
 ];
@@ -149,8 +149,8 @@ export function LandingHonest() {
 }
 
 const FAQS = [
-  ['What do I need?', 'Two Athlixir sleeves with pods, an Android phone with Chrome, and an Athlixir account.'],
-  ['Does it work on iPhone?', 'Not yet. iPhone Safari does not support Web Bluetooth, which the sleeve uses. You can still view your results on any device.'],
+  ['What do I need?', 'Two Athlixir sleeves with pods, two USB-C data cables, a laptop/PC with Chrome or Edge, and an Athlixir account.'],
+  ['Can I record from a phone?', 'Not yet. Recording uses a USB cable to a laptop (Web Serial in Chrome or Edge). You can view your results on any device, including phones.'],
   ['Where do I put the electrodes?', 'On the muscle you choose in the app, for example the inner calf. Use the same spot every time so sessions compare fairly.'],
   ['How long can I record?', 'Up to 2 minutes per session. Sessions of 30 seconds or more also show the fatigue trend.'],
   ['Can my coach see my data?', 'Only if you share it. Create a one-time code on the Coach page and give it to your coach. You can stop sharing anytime.'],
