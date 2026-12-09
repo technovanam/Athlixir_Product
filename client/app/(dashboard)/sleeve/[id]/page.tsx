@@ -9,7 +9,7 @@ import { ArrowLeft, Loader2, Trash2, FileDown, Send } from 'lucide-react';
 import { api } from '../../../context/AuthContext';
 import { unwrapApiData } from '../../../utils/api';
 import SleeveResultView, {
-  CARD, ChartBox, GRADIENTS, L_COLOR, R_COLOR, SimulatedBadge, SleeveResult,
+  hasAccel, CARD, ChartBox, GRADIENTS, L_COLOR, R_COLOR, SimulatedBadge, SleeveResult,
 } from '../components/SleeveResultView';
 
 type Comment = { by: string; role: 'athlete' | 'coach'; name: string; text: string; at: string };
@@ -82,7 +82,7 @@ export default function SleeveSessionPage() {
           </div>
 
           <div className="flex gap-1 overflow-x-auto -mx-1 px-1">
-            {TABS.map((t) => (
+            {TABS.filter((t) => t !== 'Movement' || !session.result || hasAccel(session.result)).map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
