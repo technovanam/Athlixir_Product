@@ -5,14 +5,14 @@ import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Area, AreaChart, CartesianGrid, YAxis } from 'recharts';
 import {
-  Bluetooth, BluetoothOff, Square, UploadCloud, Trash2, ChevronRight, Loader2,
+  Square, UploadCloud, Trash2, ChevronRight, Loader2,
   CheckCircle2, AlertCircle, Brain, Activity,
   Usb,
 } from 'lucide-react';
 import { api } from '../../context/AuthContext';
 import { unwrapApiData } from '../../utils/api';
 import { Leg, MAX_SESSION_SEC, SleeveStatus } from '../../lib/sleeve/protocol';
-import { BleSleeveSource, SerialSleeveSource, SimSleeveSource, SleeveSource, webBluetoothSupport, webSerialSupport } from '../../lib/sleeve/sources';
+import { SerialSleeveSource, SimSleeveSource, SleeveSource, webSerialSupport } from '../../lib/sleeve/sources';
 import { SleeveRecorder } from '../../lib/sleeve/recorder';
 import SleeveHero from './components/SleeveHero';
 import SleeveResultView, {
@@ -70,9 +70,10 @@ export default function SleevePage() {
   const recorder = useRef(new SleeveRecorder());
   const packetCount = useRef<Record<Leg, number>>({ L: 0, R: 0 });
 
-  useEffect(() => setSupport(webBluetoothSupport()), []);
-  const [usbOk, setUsbOk] = useState(false);
-  useEffect(() => setUsbOk(webSerialSupport()), []);
+  // Wired only: the pods connect by USB cable (Web Serial, Chrome/Edge on a laptop/PC).
+  useEffect(() => setSupport(webSerialSupport()
+    ? { ok: true }
+    : { ok: false, reason: 'Wired mode needs Chrome or Edge on a laptop/PC (Web Serial). Phones and Safari cannot read USB.' }), []);
 
   const loadSessions = useCallback(async () => {
     try {
@@ -130,12 +131,12 @@ export default function SleevePage() {
     setLegsUi((u) => ({ ...u, [leg]: { name: src.name, status: u[leg]?.status ?? null, rate: 0 } }));
   };
 
-  const connect = async (leg: Leg, usb = false) => {
+  const connect = async (leg: Leg) => {
     setError(null);
     setConnecting(leg);
     try {
       sources.current[leg]?.disconnect();
-      const src = demo ? new SimSleeveSource(leg) : usb ? await SerialSleeveSource.connect(leg) : await BleSleeveSource.connect(leg);
+      const src = demo ? new SimSleeveSource(leg) : await SerialSleeveSource.connect(leg);
       attach(src);
       try {
         await src.start();
@@ -231,7 +232,7 @@ export default function SleevePage() {
       </div>
       {!demo && !support.ok && (
         <p className="text-sm text-red-800 bg-red-50 rounded-2xl px-4 py-3 flex gap-2">
-          <BluetoothOff size={16} className="shrink-0 mt-0.5" /> {support.reason} Demo mode still works.
+          <Usb size={16} className="shrink-0 mt-0.5" /> {support.reason} Demo mode still works.
         </p>
       )}
 
@@ -247,7 +248,7 @@ export default function SleevePage() {
                   <div className="font-extrabold text-base truncate">{ui ? ui.name : 'Off'}</div>
                 </div>
                 <div className={`h-10 w-10 shrink-0 rounded-2xl flex items-center justify-center ${ui ? 'bg-[#FF4F21] text-white' : 'bg-[#F2F2F7] text-[#AEAEB2]'}`}>
-                  {ui ? <CheckCircle2 size={20} /> : <Bluetooth size={20} />}
+                  {ui ? <CheckCircle2 size={20} /> : <Usb size={20} />}
                 </div>
               </div>
               <AnimatePresence mode="wait" initial={false}>
@@ -269,20 +270,11 @@ export default function SleevePage() {
                     disabled={connecting !== null || phase !== 'idle' || (!demo && !support.ok)}
                     className="mt-3 w-full min-h-[46px] rounded-full text-sm font-semibold text-white bg-[#FF4F21] disabled:opacity-40 flex items-center justify-center gap-2 shadow-[0_8px_20px_-8px_rgba(255,79,33,0.7)]"
                   >
-                    {connecting === leg ? <Loader2 size={16} className="animate-spin" /> : <Bluetooth size={16} />}
-                    Connect {leg}
+                    {connecting === leg ? <Loader2 size={16} className="animate-spin" /> : demo ? <Activity size={16} /> : <Usb size={16} />}
+                    {demo ? `Connect ${leg}` : `USB ${leg}`}
                   </motion.button>
                 )}
               </AnimatePresence>
-              {!ui && !demo && usbOk && (
-                <button
-                  onClick={() => connect(leg, true)}
-                  disabled={connecting !== null || phase !== 'idle'}
-                  className="mt-2 w-full min-h-[40px] rounded-full text-xs font-semibold text-[#FF4F21] bg-[#FF4F21]/10 disabled:opacity-40 flex items-center justify-center gap-2"
-                >
-                  <Usb size={14} /> USB cable
-                </button>
-              )}
             </motion.div>
           );
         })}

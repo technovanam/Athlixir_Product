@@ -2,7 +2,8 @@
  * ATHLIXIR Sleeve firmware — Phase 1 (protocol v1)
  * Board : Seeed Studio XIAO ESP32S3
  * Sensors: Muscle BioAmp Patchy (EMG, analog) + Adafruit ADXL375 (I2C)
- * Link  : BLE notify to Android Chrome (Web Bluetooth). See docs/SLEEVE_API_CONTRACT.md
+ * Link  : USB cable (Web Serial, Chrome/Edge on a laptop). BLE is off unless USE_BLE=1.
+ *         See docs/SLEEVE_API_CONTRACT.md
  *
  * Wiring (same on both legs):
  *   D0  (GPIO1) <- Patchy OUT
@@ -17,10 +18,15 @@
 
 #include <Arduino.h>
 #include <Wire.h>
+#ifndef USE_BLE
+#define USE_BLE 0               // 0 = wired USB only (default). 1 = also Bluetooth.
+#endif
+#if USE_BLE
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <BLE2902.h>
+#endif
 #include "esp_sleep.h"
 
 // ---------------- user settings ----------------
@@ -42,7 +48,7 @@
 #endif
 // ------------------------------------------------
 
-#define FW_VERSION 110          // 1.1.0 (adds USB wired mode)
+#define FW_VERSION 120          // 1.2.0 (USB wired only by default)
 
 // Pins (XIAO ESP32S3 labels -> GPIO)
 static const int PIN_EMG = 1;   // D0
@@ -67,8 +73,10 @@ static const uint8_t REG_DEVID = 0x00, REG_BW_RATE = 0x2C, REG_POWER_CTL = 0x2D,
 #define CTRL_UUID    "6e7a0003-6a1b-4c3d-9e8f-a71b2c3d4e5f"
 #define STATUS_UUID  "6e7a0004-6a1b-4c3d-9e8f-a71b2c3d4e5f"
 
+#if USE_BLE
 static BLECharacteristic *dataChr = nullptr;
 static BLECharacteristic *statusChr = nullptr;
+#endif
 static volatile bool connected = false;
 static volatile bool streaming = false;
 static bool usbStreaming = false;  // wired mode: web app talks over USB serial
@@ -148,8 +156,10 @@ static void updateStatus() {
   if (BENCH_SIM) s[0] |= 8;                        // bit3 = simulated signals
   s[1] = 0;
   put16(&s[2], FW_VERSION);
+#if USE_BLE
   statusChr->setValue(s, 4);
   if (connected) statusChr->notify();
+#endif
   usbFrame(2, s, 4);
 }
 
@@ -176,6 +186,7 @@ static void goToSleep() {
   esp_deep_sleep_start();
 }
 
+#if USE_BLE
 // ---------- BLE callbacks ----------
 class ServerCB : public BLEServerCallbacks {
   void onConnect(BLEServer *) override { connected = true; Serial.println("Phone connected"); }
@@ -198,6 +209,7 @@ class CtrlCB : public BLECharacteristicCallbacks {
     updateStatus();
   }
 };
+#endif
 
 void setup() {
   Serial.begin(115200);
@@ -227,6 +239,7 @@ void setup() {
 #else
   snprintf(name, sizeof(name), "ATHLIXIR-%c", LEG);
 #endif
+#if USE_BLE
   BLEDevice::init(name);
   BLEDevice::setMTU(247);
   BLEServer *server = BLEDevice::createServer();
@@ -249,10 +262,11 @@ void setup() {
   adv->addServiceUUID(SERVICE_UUID);
   adv->setScanResponse(true);
   BLEDevice::startAdvertising();
+#endif
 
   resetPacket();
   updateStatus();
-  Serial.printf("%s ready. Open the ATHLIXIR app > Sleeve > Connect %c\n", name, LEG);
+  Serial.printf("%s ready (USB). Open the ATHLIXIR site > Sleeve > USB under %s leg\n", name, LEG == 'L' ? "Left" : "Right");
 }
 
 static void handleUsb() {
@@ -324,7 +338,9 @@ void loop() {
       accCount++;
     }
     put16(&pkt[2], seq++);
+#if USE_BLE
     if (connected && streaming) { dataChr->setValue(pkt, sizeof(pkt)); dataChr->notify(); }
+#endif
     if (usbStreaming) usbFrame(1, pkt, sizeof(pkt));
     resetPacket();
   }
