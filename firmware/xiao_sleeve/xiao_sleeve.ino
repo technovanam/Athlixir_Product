@@ -6,7 +6,7 @@
  *         See docs/SLEEVE_API_CONTRACT.md
  *
  * Wiring (same on both legs):
- *   D0  (GPIO1) <- Patchy OUT
+ *   D1  (GPIO2) <- Patchy OUT
  *   D9  (GPIO8) <-> ADXL375 SDA
  *   D10 (GPIO9) <-> ADXL375 SCL
  *   D8  (GPIO7) <- self-lock switch SIG
@@ -51,7 +51,7 @@
 #define FW_VERSION 120          // 1.2.0 (USB wired only by default)
 
 // Pins (XIAO ESP32S3 labels -> GPIO)
-static const int PIN_EMG = 1;   // D0
+static const int PIN_EMG = 2;   // D1 (ADC1_CH1)
 static const int PIN_SDA = 8;   // D9
 static const int PIN_SCL = 9;   // D10
 static const int PIN_SW  = 7;   // D8
