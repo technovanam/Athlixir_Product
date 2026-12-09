@@ -182,7 +182,7 @@ export default function SleevePage() {
       };
       if (Object.keys(body.legs).length === 0) throw new Error('Recording too short — record at least a few seconds.');
       lastBody.current = body;
-      const saved = unwrapApiData<{ id: string; result: SleeveResult | null; status: string }>(await api.post('/sensor-sessions', body));
+      const saved = unwrapApiData<{ id: string; result: SleeveResult | null; status: string }>(await api.post('/sensor-sessions', body, { timeout: 240_000 }));
       setResult(saved);
       setPhase('idle');
       setRpe(null);
@@ -191,7 +191,7 @@ export default function SleevePage() {
       setTimeout(() => document.getElementById('sleeve-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
     } catch (e: unknown) {
       const err = e as { response?: { status?: number; data?: { message?: string } }; message?: string };
-      const msg = err.response?.data?.message || err.message || 'Upload failed';
+      const msg = /timeout/i.test(err.message || '') ? 'The server took too long. Your recording is still here — tap Save again.' : err.response?.data?.message || err.message || 'Upload failed';
       setError(err.response?.status === 403 ? `${msg} Go to Profile → consent.` : msg);
       setPhase('review');
     }
@@ -205,7 +205,7 @@ export default function SleevePage() {
     setPhase('uploading');
     setError(null);
     try {
-      const saved = unwrapApiData<{ id: string; result: SleeveResult | null; status: string }>(await api.post('/sensor-sessions', body));
+      const saved = unwrapApiData<{ id: string; result: SleeveResult | null; status: string }>(await api.post('/sensor-sessions', body, { timeout: 240_000 }));
       if (failedId && saved.status !== 'ANALYSIS_FAILED') await api.delete(`/sensor-sessions/${failedId}`).catch(() => undefined);
       setResult(saved);
       void loadSessions();
