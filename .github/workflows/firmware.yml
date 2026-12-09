@@ -24,11 +24,12 @@ jobs:
           FQBN=esp32:esp32:XIAO_ESP32S3; mkdir -p dist
           SRC=firmware/xiao_sleeve/xiao_sleeve.ino
           BOOTAPP=$(find ~/.arduino15 -name boot_app0.bin | head -1)
-          build() {  # name leg momentary bench
+          build() {  # name leg momentary bench [switch_sleep]
             V=$1; mkdir -p build/ATHLIXIR_$V
             sed -e "s/^#define LEG .*/#define LEG '$2'/" \
                 -e "s/^#define SWITCH_MOMENTARY .*/#define SWITCH_MOMENTARY $3/" \
-                -e "s/^#define BENCH_SIM .*/#define BENCH_SIM $4/" $SRC > build/ATHLIXIR_$V/ATHLIXIR_$V.ino
+                -e "s/^#define BENCH_SIM .*/#define BENCH_SIM $4/" \
+                -e "s/^#define USE_SWITCH_SLEEP 1 .*/#define USE_SWITCH_SLEEP ${5:-1}/" $SRC > build/ATHLIXIR_$V/ATHLIXIR_$V.ino
             arduino-cli compile --fqbn $FQBN --output-dir out_$V build/ATHLIXIR_$V
             python -m esptool --chip esp32s3 merge_bin -o dist/ATHLIXIR_${V}_full_0x0.bin \
               0x0 out_$V/ATHLIXIR_$V.ino.bootloader.bin 0x8000 out_$V/ATHLIXIR_$V.ino.partitions.bin \
@@ -38,6 +39,8 @@ jobs:
           build RIGHT R 1 0
           build LEFT_BENCH_SIM L 0 1
           build RIGHT_BENCH_SIM R 0 1
+          build LEFT_NOSWITCH L 0 0 0     # real sensors, switch ignored (bench wiring)
+          build RIGHT_NOSWITCH R 0 0 0
           ls -la dist
       - uses: actions/upload-artifact@v4
         with:
