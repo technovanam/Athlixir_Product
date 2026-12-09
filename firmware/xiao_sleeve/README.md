@@ -52,3 +52,6 @@ iPhone Safari does not support Web Bluetooth.
 - The Patchy is specified for 5 V. We run it at 3.3 V. Check the signal in the app first.
 - EMG values are raw ADC counts (not calibrated mV).
 - The ADXL375 is a ±200 g sensor at 49 mg per count, so it is coarse for slow movements like walking.
+
+## USB wired mode (firmware 1.1.0+)
+If Bluetooth is not available, plug the pod into a laptop with a USB-C data cable, open the Sleeve page in Chrome/Edge and tap **USB cable** under the leg. The app sends `S` (start), `X` (stop), `I` (status) and the pod replies with framed packets `A5 5A <type> <len> <payload> <xor>` (type 1 = the 74-byte data packet, type 2 = the 4-byte status). Close Arduino IDE first — only one program can use the port.

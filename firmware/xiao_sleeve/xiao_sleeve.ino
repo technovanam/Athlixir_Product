@@ -42,7 +42,7 @@
 #endif
 // ------------------------------------------------
 
-#define FW_VERSION 100          // 1.0.0
+#define FW_VERSION 110          // 1.1.0 (adds USB wired mode)
 
 // Pins (XIAO ESP32S3 labels -> GPIO)
 static const int PIN_EMG = 1;   // D0
@@ -71,6 +71,7 @@ static BLECharacteristic *dataChr = nullptr;
 static BLECharacteristic *statusChr = nullptr;
 static volatile bool connected = false;
 static volatile bool streaming = false;
+static bool usbStreaming = false;  // wired mode: web app talks over USB serial
 static bool adxlOk = false;
 
 static uint8_t  pkt[10 + 2 * N_EMG + 6 * N_ACC];
@@ -133,6 +134,14 @@ static bool adxlBegin() {
   return true;
 }
 
+// USB wired frames: A5 5A <type> <len> <payload...> <xor of payload>
+// type 1 = data packet (same bytes as BLE), type 2 = status (same 4 bytes as BLE)
+static void usbFrame(uint8_t type, const uint8_t *d, uint8_t n) {
+  uint8_t h[4] = {0xA5, 0x5A, type, n}, x = 0;
+  for (uint8_t i = 0; i < n; i++) x ^= d[i];
+  Serial.write(h, 4); Serial.write(d, n); Serial.write(&x, 1);
+}
+
 static void updateStatus() {
   uint8_t s[4];
   s[0] = (streaming ? 1 : 0) | (adxlOk ? 2 : 0);  // bit2 (battery valid) = 0: no divider fitted
@@ -141,6 +150,7 @@ static void updateStatus() {
   put16(&s[2], FW_VERSION);
   statusChr->setValue(s, 4);
   if (connected) statusChr->notify();
+  usbFrame(2, s, 4);
 }
 
 static void resetPacket() {
@@ -245,7 +255,17 @@ void setup() {
   Serial.printf("%s ready. Open the ATHLIXIR app > Sleeve > Connect %c\n", name, LEG);
 }
 
+static void handleUsb() {
+  while (Serial.available()) {
+    int c = Serial.read();
+    if (c == 'S') { usbStreaming = true;  streaming = true;  resetPacket(); nextEmgUs = micros(); nextAccUs = nextEmgUs; updateStatus(); }
+    else if (c == 'X') { usbStreaming = false; if (!connected) streaming = false; updateStatus(); }
+    else if (c == 'I') updateStatus();
+  }
+}
+
 void loop() {
+  handleUsb();
 #if USE_SWITCH_SLEEP && !SWITCH_MOMENTARY
   static uint32_t offSince = 0;
   if (!switchIsOn()) {
@@ -265,7 +285,7 @@ void loop() {
   }
 #endif
 
-  if (!connected || !streaming) { delay(5); return; }
+  if (!((connected && streaming) || usbStreaming)) { delay(5); return; }
 
   uint32_t now = micros();
 
@@ -304,8 +324,8 @@ void loop() {
       accCount++;
     }
     put16(&pkt[2], seq++);
-    dataChr->setValue(pkt, sizeof(pkt));
-    dataChr->notify();
+    if (connected && streaming) { dataChr->setValue(pkt, sizeof(pkt)); dataChr->notify(); }
+    if (usbStreaming) usbFrame(1, pkt, sizeof(pkt));
     resetPacket();
   }
 }

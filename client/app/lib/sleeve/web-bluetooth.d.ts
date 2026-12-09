@@ -37,3 +37,15 @@ interface SleeveBluetooth {
 interface Navigator {
   bluetooth?: SleeveBluetooth;
 }
+
+/** Minimal Web Serial typings for the USB wired mode. */
+interface SleeveSerialPort {
+  readable: ReadableStream<Uint8Array> | null;
+  writable: WritableStream<Uint8Array> | null;
+  open(options: { baudRate: number }): Promise<void>;
+  close(): Promise<void>;
+}
+
+interface SleeveSerial {
+  requestPort(options?: { filters?: { usbVendorId?: number; usbProductId?: number }[] }): Promise<SleeveSerialPort>;
+}
