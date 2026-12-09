@@ -120,14 +120,20 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
   // Alerts already explained (with evidence) in "What to look at" are not repeated.
   const covered = result.insights ? /^(LR_DIFF_RMS_MEAN|EMG_MDF_DROP|CONSISTENCY_DROP)/ : null;
   const visibleAlerts = (result.alerts || []).filter((a) => !covered || !covered.test(a.code));
+  const legKeys = Object.keys(result.legs || {}) as ('L' | 'R')[];
+  const oneLeg = legKeys.length === 1 ? legKeys[0] : null;
   const quality = result.quality?.overall != null ? Math.round(result.quality.overall * 100) : null;
 
   return (
     <div className="space-y-4">
       {/* Headline stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Stat i={0} label="Cadence" value={result.combined?.cadence_spm} unit="spm" />
-        <Stat i={1} label="L/R muscle diff" value={result.symmetry?.rms_mean?.si_pct} unit="%" decimals={1} />
+        {oneLeg ? (
+          <Stat i={0} label={`Cadence (${oneLeg === 'L' ? 'left' : 'right'} leg)`} value={result.legs?.[oneLeg]?.acc?.cadence_spm as number | null | undefined} unit="spm" />
+        ) : (
+          <Stat i={0} label="Cadence" value={result.combined?.cadence_spm} unit="spm" />
+        )}
+        <Stat i={1} label="L/R muscle diff" value={result.symmetry?.rms_mean?.si_pct} unit="%" decimals={1} hint={oneLeg ? 'Needs both legs' : undefined} />
         <Stat i={2} label="Consistency" value={avgLegs(result, 'acc', 'consistency_score')} unit="/100" />
         <Stat i={3} label="Signal quality" value={quality} unit="%" />
       </div>
@@ -357,7 +363,7 @@ export function avgLegs(r: SleeveResult, g: 'emg' | 'acc', k: string): number | 
   return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
 }
 
-function Stat({ i, label, value, unit, decimals = 0 }: { i: number; label: string; value: number | null | undefined; unit?: string; decimals?: number }) {
+function Stat({ i, label, value, unit, decimals = 0, hint }: { i: number; label: string; value: number | null | undefined; unit?: string; decimals?: number; hint?: string }) {
   const has = typeof value === 'number' && Number.isFinite(value);
   return (
     <motion.div {...fade(i)} className={`${CARD} p-4`}>
@@ -366,6 +372,7 @@ function Stat({ i, label, value, unit, decimals = 0 }: { i: number; label: strin
         {has ? <CountUp value={value as number} decimals={decimals} /> : '—'}
         {has && unit && <span className="ml-1 text-sm font-medium text-[#8E8E93]">{unit}</span>}
       </div>
+      {hint && <div className="mt-0.5 text-[11px] text-[#8E8E93]">{hint}</div>}
     </motion.div>
   );
 }
