@@ -123,18 +123,31 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
   const legKeys = Object.keys(result.legs || {}) as ('L' | 'R')[];
   const oneLeg = legKeys.length === 1 ? legKeys[0] : null;
   const quality = result.quality?.overall != null ? Math.round(result.quality.overall * 100) : null;
+  const accel = hasAccel(result);
+  const rows = accel ? ROWS : ROWS.filter((r) => r.group !== 'acc');
+  const qualityNotes = (result.quality?.notes || []).filter((n) => accel || !/accelerometer/i.test(n));
 
   return (
     <div className="space-y-4">
       {/* Headline stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {oneLeg ? (
-          <Stat i={0} label={`Cadence (${oneLeg === 'L' ? 'left' : 'right'} leg)`} value={result.legs?.[oneLeg]?.acc?.cadence_spm as number | null | undefined} unit="spm" />
+        {!accel ? (
+          <>
+            <Stat i={0} label="Muscle activity (mean)" value={avgLegs(result, 'emg', 'rms_mean')} unit="a.u." decimals={1} />
+            <Stat i={1} label="Muscle bursts" value={avgLegs(result, 'emg', 'burst_count')} />
+            <Stat i={2} label="Active time" value={avgLegs(result, 'emg', 'active_pct')} unit="%" />
+          </>
         ) : (
-          <Stat i={0} label="Cadence" value={result.combined?.cadence_spm} unit="spm" />
+          <>
+            {oneLeg ? (
+              <Stat i={0} label={`Cadence (${oneLeg === 'L' ? 'left' : 'right'} leg)`} value={result.legs?.[oneLeg]?.acc?.cadence_spm as number | null | undefined} unit="spm" />
+            ) : (
+              <Stat i={0} label="Cadence" value={result.combined?.cadence_spm} unit="spm" />
+            )}
+            <Stat i={1} label="L/R muscle diff" value={result.symmetry?.rms_mean?.si_pct} unit="%" decimals={1} hint={oneLeg ? 'Needs both legs' : undefined} />
+            <Stat i={2} label="Consistency" value={avgLegs(result, 'acc', 'consistency_score')} unit="/100" />
+          </>
         )}
-        <Stat i={1} label="L/R muscle diff" value={result.symmetry?.rms_mean?.si_pct} unit="%" decimals={1} hint={oneLeg ? 'Needs both legs' : undefined} />
-        <Stat i={2} label="Consistency" value={avgLegs(result, 'acc', 'consistency_score')} unit="/100" />
         <Stat i={3} label="Signal quality" value={quality} unit="%" />
       </div>
 
@@ -215,10 +228,11 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
       )}
 
       {/* ML + baseline */}
-      <div className="grid md:grid-cols-2 gap-3">
+      <div className={`grid gap-3 ${result.ml ? 'md:grid-cols-2' : ''}`}>
+        {result.ml && (
         <motion.div {...fade(6)} className={`${CARD} p-5`}>
           <h3 className="font-bold flex items-center gap-2 mb-2"><Brain size={16} className="text-[#FF4F21]" /> AI activity check</h3>
-          {result.ml ? (
+          {result.ml && (
             <div className="space-y-2">
               <p className="text-sm">
                 Looks like <b className="capitalize">{result.ml.predicted_activity}</b>{' '}
@@ -238,12 +252,9 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
                 {!result.ml.matches_label && ' It disagrees with the activity you picked.'}
               </p>
             </div>
-          ) : (
-            <p className="text-sm text-[#8E8E93]">
-              The AI model is still learning. It trains once enough real sessions are saved, then it checks each new session.
-            </p>
           )}
         </motion.div>
+        )}
 
         <motion.div {...fade(7)} className={`${CARD} p-5`}>
           <h3 className="font-bold mb-2">Compared with your usual</h3>
@@ -270,7 +281,7 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
 
       {/* Charts */}
       {preview.length > 0 && (
-        <div className="grid md:grid-cols-2 gap-3">
+        <div className={`grid gap-3 ${accel ? 'md:grid-cols-2' : ''}`}>
           <ChartBox title="Muscle activity">
             <AreaChart data={preview}>
               {GRADIENTS}
@@ -282,7 +293,7 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
               {result.legs.R && <Area dataKey="emgR" name="Right" stroke={R_COLOR} fill="url(#gR)" strokeWidth={1.6} isAnimationActive={false} />}
             </AreaChart>
           </ChartBox>
-          <ChartBox title="Impact (g)">
+          {accel && <ChartBox title="Impact (g)">
             <AreaChart data={preview}>
               {GRADIENTS}
               <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
@@ -292,7 +303,7 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
               {result.legs.L && <Area dataKey="accL" name="Left" stroke={L_COLOR} fill="url(#gL)" strokeWidth={1.6} isAnimationActive={false} />}
               {result.legs.R && <Area dataKey="accR" name="Right" stroke={R_COLOR} fill="url(#gR)" strokeWidth={1.6} isAnimationActive={false} />}
             </AreaChart>
-          </ChartBox>
+          </ChartBox>}
         </div>
       )}
 
@@ -314,7 +325,7 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
               </tr>
             </thead>
             <tbody>
-              {ROWS.map((r) => (
+              {rows.map((r) => (
                 <tr key={r.key} className="border-t border-black/[0.04]">
                   <td className="px-5 py-2 text-[#3A3A3C]">{r.label} {r.unit && <span className="text-[#8E8E93] text-xs">({r.unit})</span>}</td>
                   {legs.map((l) => (
@@ -333,7 +344,7 @@ export default function SleeveResultView({ result }: { result: SleeveResult }) {
       </div>
 
       <div className="text-[11px] text-[#8E8E93] space-y-1 px-1">
-        {result.quality?.notes?.map((n) => <p key={n}>• {n}</p>)}
+        {qualityNotes.map((n) => <p key={n}>• {n}</p>)}
         <p>
           • Metrics: {result.model} (signal rules). Muscle values are raw sensor units, not calibrated. Diff % = |L − R| ÷ average.
           Training notes only — not medical or injury advice.
@@ -355,6 +366,14 @@ export const GRADIENTS = (
       </linearGradient>
     </defs>
 );
+
+/** True when at least one leg had a working accelerometer. BioAmp-only pods send zeros (peak < 0.3 g). */
+export function hasAccel(r: SleeveResult): boolean {
+  return (['L', 'R'] as const).some((l) => {
+    const p = r.legs?.[l]?.acc?.peak_impact_g;
+    return typeof p === 'number' && p >= 0.3;
+  });
+}
 
 export function avgLegs(r: SleeveResult, g: 'emg' | 'acc', k: string): number | null {
   const v = (['L', 'R'] as const)

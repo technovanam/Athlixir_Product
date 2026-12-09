@@ -217,6 +217,8 @@ export default function SleevePage() {
   };
 
   const connected = Object.keys(legsUi) as Leg[];
+  // BioAmp-only pods have no accelerometer: hide impact charts.
+  const liveAccel = connected.some((l) => legsUi[l]?.status?.adxlOk);
   const step = result ? 3 : phase !== 'idle' ? 2 : connected.length ? 1 : 0;
 
   return (
@@ -280,7 +282,7 @@ export default function SleevePage() {
                   <motion.div key="on" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-3 space-y-2">
                     <SignalBars rate={ui.rate} />
                     <div className="text-[11px] text-[#8E8E93]">
-                      Accel {ui.status ? (ui.status.adxlOk ? '✓' : '✗ not found') : '…'} · Battery {ui.status?.batteryPct ?? '—'}
+                      {ui.status ? (ui.status.adxlOk ? 'Muscle + impact sensor' : 'Muscle sensor only') : '…'}
                     </div>
                     <button onClick={() => sources.current[leg]?.disconnect()} disabled={phase === 'recording'} className="text-xs font-semibold text-[#8E8E93] underline disabled:opacity-40">
                       Disconnect
@@ -332,7 +334,7 @@ export default function SleevePage() {
       {/* Live */}
       <AnimatePresence>
         {connected.length > 0 && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="grid md:grid-cols-2 gap-3">
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className={`grid gap-3 ${liveAccel ? 'md:grid-cols-2' : ''}`}>
             <ChartBox title="Live muscle" right={<LiveDot />}>
               <AreaChart data={live}>
                 {GRADIENTS}
@@ -342,7 +344,7 @@ export default function SleevePage() {
                 <Area dataKey="eR" stroke={R_COLOR} fill="url(#gR)" strokeWidth={1.6} isAnimationActive={false} />
               </AreaChart>
             </ChartBox>
-            <ChartBox title="Live impact (g)" right={<LiveDot />}>
+            {liveAccel && <ChartBox title="Live impact (g)" right={<LiveDot />}>
               <AreaChart data={live}>
                 {GRADIENTS}
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
@@ -350,7 +352,7 @@ export default function SleevePage() {
                 <Area dataKey="aL" stroke={L_COLOR} fill="url(#gL)" strokeWidth={1.6} isAnimationActive={false} />
                 <Area dataKey="aR" stroke={R_COLOR} fill="url(#gR)" strokeWidth={1.6} isAnimationActive={false} />
               </AreaChart>
-            </ChartBox>
+            </ChartBox>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -568,6 +570,8 @@ function MlCard({ ml, onTrained }: { ml: MlStatus; onTrained: (m: MlStatus) => v
       setBusy(false);
     }
   };
+  // Hidden until there is something to show (a trained model, or enough sessions to train one).
+  if (!ml.model && ml.realSessions < ml.minSessions) return null;
   return (
     <div className={`${CARD} p-5 flex gap-4 items-center`}>
       <div className="h-12 w-12 shrink-0 rounded-2xl bg-[#FFF1EC] text-[#FF4F21] flex items-center justify-center">
